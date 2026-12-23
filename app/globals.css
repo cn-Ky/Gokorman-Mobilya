@@ -1,11 +1,29 @@
 @import "tailwindcss";
-@theme { --color-paper:#f1ebe2; --color-ivory:#f1ebe2; --color-stone:#e3d9cc; --color-ink:#1b1b1b; --color-petrol:#1f3a34; --color-walnut:#5c4433; --color-brass:#c2a083;
-  --font-display:"Jost",sans-serif; --font-body:"Source Sans 3",sans-serif; }
-body { background:var(--color-paper); color:var(--color-ink); font-family:var(--font-body); }
-h1,h2 { font-family:var(--font-display); }
+@theme { --color-paper:#ece7dc; --color-ivory:#f3efe6; --color-ink:#12231d; --color-walnut:#5c3a26; --color-brass:#c59d61;
+  --font-display:"Bodoni Moda",Georgia,serif; --font-body:"Jost",system-ui,sans-serif; }
+body { background:var(--color-paper); color:#1a201d; font-family:var(--font-body); overflow-x:clip; }
+h1,h2,h3 { font-family:var(--font-display); letter-spacing:-.01em; }
 @layer components {
-  .field { width:100%; border:1px solid var(--color-walnut); background:#fff; padding:.6rem .75rem; border-radius:2px; }
-  .btn { display:inline-block; background:var(--color-brass); color:var(--color-ink); padding:.75rem 1.25rem; border-radius:2px; font-weight:600; }
-  .wrap { max-width:72rem; margin:0 auto; padding:3rem 1.25rem; }
+  .field { width:100%; border:0; border-bottom:1px solid #5c3a2688; background:#ffffffa6; padding:.7rem .75rem; }
+  .btn { display:inline-block; padding:.85rem 1.6rem; font-weight:500; color:#12231d; border:1px solid var(--color-brass);
+    background:linear-gradient(90deg,var(--color-ivory) 50%,var(--color-brass) 50%) 100% 0/201% 100%; transition:background-position .45s; }
+  .btn:hover { background-position:0 0; }
+  .wrap { max-width:76rem; margin:0 auto; padding:4.5rem 1.5rem; }
 }
-:focus-visible { outline:3px solid var(--color-brass); outline-offset:2px; }
+:focus-visible { outline:3px solid var(--color-brass); outline-offset:3px; }
+.dark { background:radial-gradient(90% 80% at 75% 20%,#264539,transparent 70%),var(--color-ink); color:var(--color-ivory); }
+.draw { stroke-dasharray:1; animation:draw 1.6s ease both, paint 1s 1.2s ease both; }
+@keyframes draw { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+@keyframes paint { from { fill-opacity:0 } }
+.lamp { animation:lamp 1.4s 2s ease both; } @keyframes lamp { from { opacity:0 } 30% { opacity:.8 } 45% { opacity:.15 } }
+.rise { animation:rise 1s cubic-bezier(.2,.7,.2,1) both; } @keyframes rise { from { opacity:0; transform:translateY(2rem) } }
+.marquee { display:flex; width:max-content; animation:slide 30s linear infinite; } @keyframes slide { to { transform:translateX(-50%) } }
+.arch { border-radius:999px 999px 0 0; }
+.tile svg, .tile img { transition:transform .7s cubic-bezier(.2,.7,.2,1); } .tile:hover svg, .tile:hover img { transform:scale(1.08) translateY(-3%); }
+@supports (animation-timeline:view()) {
+  .unveil { animation:unveil linear both; animation-timeline:view(); animation-range:entry 0% entry 80%; }
+  .tape { transform-origin:left; animation:tape linear both; animation-timeline:view(); animation-range:entry 20% cover 55%; }
+}
+@keyframes unveil { from { clip-path:inset(35% 12% 0 12%) } to { clip-path:inset(0) } }
+@keyframes tape { from { transform:scaleX(0) } }
+@media (prefers-reduced-motion:reduce) { *,*::before { animation:none!important; transition:none!important; } }
