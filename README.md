@@ -1,2 +1,2 @@
-# G-korman-Mobilya
+# Gokorman-Mobilya
 Mobilya websitesi vitrin projesi.
