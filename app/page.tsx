@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { liveProducts } from "@/lib/db";
 import { Card } from "@/components/Card";
-export default function Home() {
-  const live = liveProducts();
+export default async function Home() {
+  const live = await liveProducts();
   return <>
     <section className="bg-ink text-ivory"><div className="wrap !py-20 grid gap-10 md:grid-cols-[3fr_2fr] items-center">
       <div><h1 className="text-5xl md:text-7xl font-light leading-tight">Evinizin ölçüsünde.</h1>

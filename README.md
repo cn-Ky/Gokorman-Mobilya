@@ -1,8 +1,14 @@
 # Gökorman Mobilya
-Node.js 22.13 veya üstü gerekir.
-    npm install
-    npm run dev
-Site: http://localhost:3000  Yönetim: /yonetim (geliştirme şifresi: demo1234)
-Yayında: .env.example dosyasını .env.local yapıp şifre belirleyin, sonra npm run build && npm start.
-Veriler data.db dosyasındadır; kalıcı diskli bir sunucu gerekir (Vercel uygun değildir).
-İletişim bilgileri lib/data.ts içindedir.
+Node.js 22.13 veya üstü gerekir. Veriler, fotoğraflar ve yönetici girişi Supabase'dedir.
+
+## Kurulum
+1. Supabase'de proje açın, SQL Editor'de `supabase/schema.sql` dosyasının tamamını çalıştırın.
+2. Authentication > Users > Add user > Create new user ile kullanıcıyı oluşturun (Auto Confirm User işaretli).
+3. SQL Editor'de o kullanıcıyı yönetici yapın:
+
+       insert into public.admins (user_id) select id from auth.users where email = 'sizin@eposta.com';
+
+4. `.env.example` dosyasındaki değişkenleri yerelde `.env.local` içine, Vercel'de Settings > Environment Variables bölümüne ekleyin.
+5. `npm install && npm run dev` (yayında: değişkenleri ekledikten sonra yeniden deploy edin).
+
+Yönetim paneli: /yonetim. İletişim bilgileri lib/data.ts içindedir.
