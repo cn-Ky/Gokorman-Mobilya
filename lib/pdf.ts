@@ -39,7 +39,7 @@ export async function downloadPdf(k: Config, panels: Panel[], shot: string, show
   page("Ölçülü görünüşler (numaralar parça listesindeki P numaralarıdır)");
   const sc = Math.min(900 / k.w, 620 / k.h), ox = 170, oy = 260;
   for (const p of [...panels].filter(p => p.mat !== "back").sort((a, b) => a.pos[2] - b.pos[2])) {
-    const pw = p.size[0] * sc, ph = p.size[1] * sc, px = ox + (p.pos[0] + k.w / 2) * sc - pw / 2, py = oy + (k.h + k.lift - p.pos[1]) * sc - ph / 2;
+    const pw = p.size[(p.rot ?? 0) % 180 ? 2 : 0] * sc, ph = p.size[1] * sc, px = ox + (p.pos[0] + k.w / 2) * sc - pw / 2, py = oy + (k.h + k.lift - p.pos[1]) * sc - ph / 2;
     c.strokeStyle = "#2b211b"; c.lineWidth = 2; c.strokeRect(px, py, pw, ph);
     const no = r.rows.findIndex(x => x.ids.includes(panels.indexOf(p))) + 1;
     if (no) text(c, "P" + no, px + pw / 2 - 10, py + ph / 2 + 6, 17);
@@ -64,7 +64,7 @@ export async function downloadPdf(k: Config, panels: Panel[], shot: string, show
   hardware(k, panels).forEach(([n, q]) => row(`${n}: ${q}`));
   y += 20;
   const at = (name: string, f: (p: Panel) => number) => [...new Set(panels.filter(p => p.name === name).map(p => cm(Math.round(f(p)))))].join(", ");
-  const added = (k.extras ?? []).map(x => `Ek parça ${x.kind}: merkezi orta eksenden ${cm(x.x)} (sağ +), zeminden ${cm(x.y + k.lift)}, derinlikte ${cm(x.z)} (ön +). Ölçü ${cm(x.w)} × ${cm(x.h)} × ${cm(x.d)}.`);
+  const added = (k.extras ?? []).map(x => `Ek parça ${x.name || x.kind}${x.rot ? ` (${x.rot}° döndürülmüş)` : ""}: merkezi orta eksenden ${cm(x.x)} (sağ +), zeminden ${cm(x.y + k.lift)}, derinlikte ${cm(x.z)} (ön +). Ölçü ${cm(x.w)} × ${cm(x.h)} × ${cm(x.d)}.`);
   const steps = k.type === "free" ? added : k.type === "table" ? [
     `Ayakları tablanın alt yüzüne, dış kenardan ayak ekseni ${cm(80)} içeride olacak şekilde işaretleyin.`,
     "Kuşağı iki ayağın arasına üstten hizalayıp her uçtan 2 konfirmatla bağlayın.",

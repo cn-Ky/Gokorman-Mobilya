@@ -2,22 +2,31 @@ import { Config, MATERIALS } from "./catalog";
 import { KINDS } from "./extras";
 
 export type Panel = { name: string; size: [number, number, number]; pos: [number, number, number];
-  mat: string; extra?: string; move?: "drawer" | "left" | "right"; group?: string };
+  mat: string; extra?: string; color?: string; rot?: number; shape?: "cyl" | "rod"; move?: "drawer" | "left" | "right"; group?: string };
 
 /** Ölçüler mm; orijin zeminin ortası. */
 export function build(k: Config): Panel[] {
   const list = [...carcass(k)];
   for (const x of k.extras ?? []) {
-    const id = `e:${x.id}`, label = KINDS[x.kind][0], y = x.y + k.lift;
-    const p = (name: string, size: Panel["size"], pos: Panel["pos"], mat = x.mat, move?: Panel["move"]) =>
-      list.push({ name, size, pos, mat, move, group: id, extra: x.id });
-    if (x.kind === "cekmece") {
+    const id = `e:${x.id}`, label = x.name || KINDS[x.kind][0], y = x.y + k.lift, mine: Panel[] = [];
+    const p = (name: string, size: Panel["size"], pos: Panel["pos"], mat = x.mat, move?: Panel["move"], shape?: Panel["shape"]) =>
+      mine.push({ name, size, pos, mat, move, shape, group: id });
+    if (x.kind === "modul") {
+      for (const m of carcass({ ...k, type: "cabinet", w: x.w, h: x.h, d: x.d, t: 18, lift: 0, cols: Math.max(1, x.cols ?? 1), shelves: x.shelves ?? 1, drawers: x.drawers ?? 0, doors: x.doors ?? true }))
+        mine.push({ ...m, mat: m.mat === "front" ? x.mat : m.mat, group: `${id}:${m.group ?? "g"}`, pos: [m.pos[0] + x.x, m.pos[1] + y - x.h / 2, m.pos[2] + x.z] });
+    } else if (x.kind === "cekmece") {
       p("Çekmece ön", [x.w, x.h, 18], [x.x, y, x.z], x.mat, "drawer");
       for (const s of [-1, 1]) p("Çekmece yan", [15, x.h - 46, x.d], [x.x + s * (x.w / 2 - 25), y, x.z - x.d / 2 - 9]);
       p("Çekmece arka", [x.w - 65, x.h - 46, 15], [x.x, y, x.z - x.d]);
       p("Çekmece dip", [x.w - 65, 8, x.d], [x.x, y - x.h / 2 + 27, x.z - x.d / 2 - 9]);
-    } else if (x.kind === "kapak" || x.kind === "camkapak") p("Kapak", [x.w, x.h, x.d], [x.x, y, x.z], x.mat, "left");
-    else p(label, [x.w, x.h, x.d], [x.x, y, x.z]);
+    } else if (x.kind === "kapak" || x.kind === "camkapak") p("Kapak", [x.w, x.h, x.d], [x.x, y, x.z], x.mat, x.swing ?? "left");
+    else p(label, [x.w, x.h, x.d], [x.x, y, x.z], x.mat, undefined, x.kind === "silindir" || x.kind === "yuvarlak" ? "cyl" : x.kind === "aski" ? "rod" : undefined);
+    const a = ((x.rot ?? 0) * Math.PI) / 180;
+    for (const m of mine) {
+      const dx = m.pos[0] - x.x, dz = m.pos[2] - x.z;
+      list.push({ ...m, extra: x.id, rot: x.rot, move: x.rot ? undefined : m.move, color: m.mat === x.mat ? x.color : undefined,
+        pos: [x.x + dx * Math.cos(a) + dz * Math.sin(a), m.pos[1], x.z - dx * Math.sin(a) + dz * Math.cos(a)] });
+    }
   }
   return dress(k, list);
 }
@@ -37,7 +46,7 @@ function dress(k: Config, list: Panel[]) {
       for (const s of [1, -1]) part("Çerçeve dikey", [f, h - 2 * f, t], [x + s * (w - f) / 2, y, z]);
       part("Kapak", [w - 2 * f, h - 2 * f, 4], [x, y, z], "cam");
     } else out.push(p);
-    const type = k.handle ?? "bar";
+    const type = added?.handle ?? k.handle ?? "bar";
     if (type === "yok") continue;
     const hx = door ? x + (p.move === "right" ? -1 : 1) * (w / 2 - 35) : x;
     const hy = door ? (y > 1400 ? y - h / 2 + 120 : y + Math.max(0, h / 2 - 120)) : y;
@@ -88,7 +97,7 @@ function carcass(k: Config): Panel[] {
 /** [bantlanacak uzun kenar, kısa kenar] sayısı */
 export function bands(p: Panel): [number, number] {
   if (["back", "cam", "ayna", "metal", "led"].includes(p.mat)) return [0, 0];
-  if (p.extra || p.mat === "front" || ["Tabla", "Yan ayak", "Kuşak"].includes(p.name)) return [2, 2];
+  if ((p.extra && !p.group?.includes(":g")) || p.mat === "front" || ["Tabla", "Yan ayak", "Kuşak"].includes(p.name)) return [2, 2];
   const [, w, l] = [...p.size].sort((a, b) => a - b);
   if (p.name.startsWith("Çekmece")) return [1, 0];
   const front = p.name === "Yan panel" || p.name === "Dikme" ? p.size[1] : p.size[0];
@@ -113,7 +122,7 @@ export function report(k: Config, panels: Panel[]) {
     if (p.mat === "metal" || p.mat === "led") continue;
     const [t, w, l] = [...p.size].sort((a, b) => a - b).map(Math.round);
     const key = p.mat === "front" ? k.front : p.mat === "body" || p.mat === "back" ? k.body : p.mat;
-    const mat = p.mat === "back" ? "Arkalık levha" : MATERIALS[key].label;
+    const mat = p.mat === "back" ? "Arkalık levha" : MATERIALS[key].label + (p.color ? ` (${p.color})` : "");
     const a = (l * w) / 1e6; area += a;
     material += a * (p.mat === "back" ? 180 : MATERIALS[key].price);
     edge += (long * l + short * w) / 1000;

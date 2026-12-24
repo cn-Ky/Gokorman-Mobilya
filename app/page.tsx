@@ -7,7 +7,8 @@ import { CATALOG, MATERIALS, Config } from "@/lib/catalog";
 import { build, report } from "@/lib/engine";
 import { supabase } from "@/lib/supabase";
 import { downloadPdf } from "@/lib/pdf";
-import { KINDS, Kind, Extra } from "@/lib/extras";
+import { KINDS, Kind, Extra, snap } from "@/lib/extras";
+import Inspector from "@/components/Inspector";
 import type { Picker } from "@/components/Scene";
 
 const Scene = dynamic(() => import("@/components/Scene"), { ssr: false });
@@ -34,11 +35,23 @@ export default function Page() {
   const [sel, setSel] = useState<string | null>(null);
   const chosen = k.extras?.find(x => x.id === sel);
   const edit = (id: string, p: Partial<Extra>) => setK(v => ({ ...v, extras: v.extras?.map(x => x.id === id ? { ...x, ...p } : x) }));
-  function put(extra: Extra) { setK(v => ({ ...v, extras: [...(v.extras ?? []), extra] })); setSel(extra.id); setExplode(0); setOpen(false); }
+  const [front, setFront] = useState(false);
+  const hist = useRef<Extra[][]>([]);
+  const remember = () => { hist.current = [...hist.current.slice(-49), k.extras ?? []]; };
+  const undo = () => { const last = hist.current.pop(); if (last) set({ extras: last }); };
+  function put(...list: Extra[]) { remember(); setK(v => ({ ...v, extras: [...(v.extras ?? []), ...list] })); setSel(list[list.length - 1].id); setExplode(0); setOpen(false); }
+  function drag(id: string, x: number, y: number) {
+    const me = k.extras?.find(e => e.id === id); if (!me) return;
+    const others = (k.extras ?? []).filter(e => e.id !== id), side = k.type === "free" ? k.w / 2 : k.w / 2 - k.t;
+    edit(id, {
+      x: snap(x, me.w, [-side, 0, side, ...others.flatMap(o => [o.x - o.w / 2, o.x, o.x + o.w / 2])]),
+      y: snap(y, me.h, [-k.lift, k.h, ...others.flatMap(o => [o.y - o.h / 2, o.y + o.h / 2])]),
+    });
+  }
   function add(kind: Kind, at?: { x: number; y: number }) {
     const [, w, h, d, mat] = KINDS[kind];
-    const front = ["kapak", "camkapak", "cekmece", "ayna", "led"].includes(kind);
-    put({ id: crypto.randomUUID(), kind, w, h, d, mat, x: Math.round(at?.x ?? 0), y: Math.round(at ? at.y - k.lift : k.h / 2), z: front ? k.d / 2 + 10 : 0 });
+    const onFace = KINDS[kind].length > 5;
+    put({ id: crypto.randomUUID(), kind, w, h, d, mat, x: Math.round(at?.x ?? 0), y: Math.round(at ? at.y - k.lift : k.h / 2), z: onFace ? k.d / 2 + 10 : 0 });
   }
   const blank = () => { setSel(null); setK({ ...CATALOG.Mutfak[0], name: "Özel tasarım", type: "free", w: 1600, h: 2000, d: 600, lift: 0, extras: [], customer: k.customer, due: k.due }); };
 
@@ -112,9 +125,11 @@ export default function Page() {
       <section className="flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
         <div className="flex-1 min-h-0 touch-none" onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const n = e.dataTransfer.getData("kind") as Kind; if (KINDS[n]) add(n, picker.current?.(e.clientX, e.clientY)); }}>
-          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} onSelect={setSel} onMove={(id, x, y) => edit(id, { x, y })} /></div>
+          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} front={front} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
         <div className="flex gap-4 items-center p-3">
           <button className="btn" onClick={() => setOpen(!open)}><Icon icon={faDoorOpen} /> {open ? "Kapat" : "Aç"}</button>
+          <button className={`btn ${front ? "bg-kalem" : ""}`} aria-pressed={front} onClick={() => setFront(!front)}>Önden görünüm</button>
+          <button className="btn" onClick={undo}>Geri al</button>
           <label className="flex-1 text-sm">Parçalara ayır
             <input className="w-full accent-cam" type="range" min={0} max={0.6} step={0.05} value={explode} onChange={e => setExplode(+e.target.value)} /></label>
         </div>
@@ -124,18 +139,8 @@ export default function Page() {
         <h2 className="text-lg font-bold">{k.name}</h2>
         <label className="block text-sm">Müşteri<input className="field" value={k.customer ?? ""} onChange={e => set({ customer: e.target.value })} /></label>
         <label className="block text-sm">Teslim tarihi<input className="field" type="date" value={k.due ?? ""} onChange={e => set({ due: e.target.value })} /></label>
-        {chosen && <fieldset className="border-2 border-kalem rounded p-2 space-y-2 text-sm">
-          <legend className="font-bold">Seçili: {KINDS[chosen.kind][0]}</legend>
-          <div className="grid grid-cols-3 gap-1">
-            {([["w", "En"], ["h", "Boy"], ["d", "Derinlik"], ["x", "Sağ/sol"], ["y", "Yükseklik"], ["z", "Ön/arka"]] as const).map(([f, label]) =>
-              <label key={f}>{label}<input className="field" type="number" step={10} value={chosen[f]} onChange={e => edit(chosen.id, { [f]: "whd".includes(f) ? Math.max(4, +e.target.value) : +e.target.value })} /></label>)}
-          </div>
-          <select className="field" aria-label="Parça malzemesi" value={chosen.mat} onChange={e => edit(chosen.id, { mat: e.target.value })}>
-            {Object.entries(MATERIALS).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
-          </select>
-          <button className="btn" onClick={() => put({ ...chosen, id: crypto.randomUUID(), x: chosen.x + 50, y: chosen.y + 50 })}>Kopyala</button>{" "}
-          <button className="btn" onClick={() => { set({ extras: k.extras?.filter(x => x.id !== chosen.id) }); setSel(null); }}>Sil</button>
-        </fieldset>}
+        {chosen && <Inspector key={chosen.id} k={k} x={chosen} copy={list => put(...list)} edit={v => { remember(); edit(chosen.id, v); }}
+          remove={() => { remember(); set({ extras: k.extras?.filter(e => e.id !== chosen.id) }); setSel(null); }} />}
         <label className="block text-sm">Kulp<select className="field" value={k.handle ?? "bar"} onChange={e => set({ handle: e.target.value as Config["handle"] })}>
           <option value="bar">Çubuk kulp</option><option value="dugme">Düğme kulp</option><option value="profil">Boy profil kulp</option><option value="yok">Kulpsuz</option></select></label>
         <label className="block text-sm">Kapak modeli<select className="field" value={k.style ?? "duz"} onChange={e => set({ style: e.target.value as Config["style"] })}>
