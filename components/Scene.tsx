@@ -6,8 +6,8 @@ import * as THREE from "three";
 import { Config, MATERIALS } from "@/lib/catalog";
 import { Panel } from "@/lib/engine";
 
-type Edit = { selected: string | null; onSelect: (id: string) => void; onMove: (id: string, x: number, y: number) => void };
-export type Picker = (cx: number, cy: number) => { x: number; y: number };
+type Edit = { selected: string | null; onSelect: (id: string) => void; onMove: (id: string, x: number, v: number, floor: boolean) => void };
+export type Picker = (cx: number, cy: number) => { x: number; y?: number; z?: number };
 
 const cache = new Map<string, THREE.CanvasTexture>();
 function wood(color: string) {
@@ -22,45 +22,49 @@ function wood(color: string) {
   t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; cache.set(color, t); return t;
 }
 
-function Front({ on, k }: { on: boolean; k: Config }) {
+function View({ view, k }: { view: string; k: Config }) {
   const get = useThree(v => v.get);
   useEffect(() => {
-    if (!on) return;
+    if (view === "serbest") return;
     const { camera, controls } = get(), y = (k.lift + k.h / 2) / 1000;
-    camera.position.set(0, y, (Math.max(k.w, k.h) / 1000) * 1.7 + 0.8);
+    const dist = (Math.max(k.w, k.h, k.d) / 1000) * 1.7 + 0.8;
+    camera.position.set(0, view === "ust" ? y + dist : y, view === "ust" ? 0.001 : dist);
     const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     c?.target.set(0, y, 0); c?.update();
-  }, [on, get, k.w, k.h, k.lift]);
+  }, [view, get, k.w, k.h, k.lift]);
   return null;
 }
 
-function Drop({ picker }: { picker: MutableRefObject<Picker | null> }) {
+function Drop({ picker, top }: { picker: MutableRefObject<Picker | null>; top: boolean }) {
   const { camera, gl } = useThree();
   picker.current = (cx, cy) => {
     const b = gl.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(), at = new THREE.Vector3();
     ray.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, 1 - ((cy - b.top) / b.height) * 2), camera);
-    ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), at);
-    return { x: at.x * 1000, y: at.y * 1000 };
+    ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, top ? 1 : 0, top ? 0 : 1), 0), at);
+    return top ? { x: at.x * 1000, z: at.z * 1000 } : { x: at.x * 1000, y: at.y * 1000 };
   };
   return null;
 }
 
-function Part({ ps, k, open, explode, selected, onSelect, onMove }: { ps: Panel[]; k: Config; open: boolean; explode: number } & Edit) {
+function Part({ ps, k, open, explode, selected, onSelect, onMove, view, depth }: { ps: Panel[]; k: Config; open: boolean; explode: number; view: string; depth: boolean } & Edit) {
   const get = useThree(v => v.get);
-  const grab = useRef<{ dx: number; dy: number } | null>(null);
+  const grab = useRef<{ dx: number; dv: number; floor: boolean } | null>(null);
   const extra = k.extras?.find(x => x.id === ps[0].extra);
-  const hit = (e: ThreeEvent<PointerEvent>) => e.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -(extra?.z ?? 0) / 1000), new THREE.Vector3());
+  const hit = (e: ThreeEvent<PointerEvent>, floor: boolean) => e.ray.intersectPlane(floor
+    ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -((extra?.y ?? 0) + k.lift) / 1000)
+    : new THREE.Plane(new THREE.Vector3(0, 0, 1), -(extra?.z ?? 0) / 1000), new THREE.Vector3());
   const stop = () => { grab.current = null; const c = get().controls as unknown as { enabled: boolean } | null; if (c) c.enabled = true; };
   const drag = extra && {
     onPointerDown: (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation(); onSelect(extra.id); const at = hit(e); if (!at) return;
-      grab.current = { dx: extra.x - at.x * 1000, dy: extra.y - at.y * 1000 };
+      e.stopPropagation(); onSelect(extra.id); const floor = view === "ust" || depth || e.nativeEvent.shiftKey, at = hit(e, floor); if (!at) return;
+      grab.current = { floor, dx: extra.x - at.x * 1000, dv: floor ? extra.z - at.z * 1000 : extra.y - at.y * 1000 };
       const c = get().controls as unknown as { enabled: boolean } | null; if (c) c.enabled = false;
       (e.target as Element).setPointerCapture(e.pointerId);
     },
     onPointerMove: (e: ThreeEvent<PointerEvent>) => {
-      const at = grab.current && hit(e); if (!at) return;
-      onMove(extra.id, at.x * 1000 + grab.current!.dx, at.y * 1000 + grab.current!.dy);
+      const g = grab.current, at = g && hit(e, g.floor); if (!g || !at) return;
+      const v = (g.floor ? at.z : at.y) * 1000 + g.dv;
+      onMove(extra.id, at.x * 1000 + g.dx, Math.max(-5000, Math.min(5000, v)), g.floor);
     },
     onPointerUp: stop, onLostPointerCapture: stop,
   };
@@ -98,7 +102,7 @@ function Part({ ps, k, open, explode, selected, onSelect, onMove }: { ps: Panel[
   );
 }
 
-export default function Scene(props: { panels: Panel[]; k: Config; open: boolean; explode: number; picker: MutableRefObject<Picker | null>; front: boolean; wall: string; sizes: boolean; onClear: () => void } & Edit) {
+export default function Scene(props: { panels: Panel[]; k: Config; open: boolean; explode: number; picker: MutableRefObject<Picker | null>; view: string; depth: boolean; wall: string; sizes: boolean; onClear: () => void } & Edit) {
   const groups = new Map<string, Panel[]>();
   props.panels.forEach((p, i) => { const id = p.group ?? `s${i}`; groups.set(id, [...(groups.get(id) ?? []), p]); });
   return (
@@ -106,8 +110,8 @@ export default function Scene(props: { panels: Panel[]; k: Config; open: boolean
       <color attach="background" args={["#dfe5df"]} />
       <hemisphereLight intensity={1.1} groundColor="#8a7a68" />
       <directionalLight position={[3, 5, 4]} intensity={1.6} />
-      <Front on={props.front} k={props.k} />
-      <Drop picker={props.picker} />
+      <View view={props.view} k={props.k} />
+      <Drop picker={props.picker} top={props.view === "ust"} />
       <Bounds key={props.k.name} fit clip observe margin={1.25}>
         <group><mesh visible={false} position={[0, (props.k.lift + props.k.h / 2) / 1000, 0]}><boxGeometry args={[props.k.w / 1000, props.k.h / 1000, props.k.d / 1000]} /></mesh>{[...groups].map(([id, ps]) => <Part key={id} ps={ps} {...props} />)}</group>
       </Bounds>
@@ -116,7 +120,7 @@ export default function Scene(props: { panels: Panel[]; k: Config; open: boolean
       {props.wall && <mesh position={[0, 1.5, -props.k.d / 2000 - 0.03]}><planeGeometry args={[Math.max(4, props.k.w / 1000 + 1.5), 3]} /><meshStandardMaterial color={props.wall} /></mesh>}
       {props.sizes && ([[0, props.k.lift + props.k.h + 120, props.k.w], [props.k.w / 2 + 180, props.k.lift + props.k.h / 2, props.k.h]] as const).map(([x, y, v], i) =>
         <Html key={i} center position={[x / 1000, y / 1000, props.k.d / 2000]}><span className="whitespace-nowrap rounded bg-ceviz px-2 py-1 text-xs text-white">{i ? "Yükseklik" : "Genişlik"} {v / 10} cm</span></Html>)}
-      <OrbitControls makeDefault enableRotate={!props.front} maxPolarAngle={Math.PI / 2} />
+      <OrbitControls makeDefault enableRotate={props.view === "serbest"} maxPolarAngle={Math.PI / 2} />
     </Canvas>
   );
 }

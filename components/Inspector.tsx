@@ -20,7 +20,7 @@ export default function Inspector({ k, x, edit, copy, remove }: Props) {
       const s = e.shiftKey ? step * 10 : step;
       const act: Record<string, () => void> = {
         ArrowLeft: () => move(-s, 0), ArrowRight: () => move(s, 0), ArrowUp: () => move(0, s), ArrowDown: () => move(0, -s),
-        PageUp: () => move(0, 0, -s), PageDown: () => move(0, 0, s), Delete: remove,
+        PageUp: () => move(0, 0, -s), PageDown: () => move(0, 0, s), w: () => move(0, 0, -s), s: () => move(0, 0, s), Delete: remove,
       };
       if (act[e.key]) { e.preventDefault(); act[e.key](); }
     };
@@ -40,6 +40,8 @@ export default function Inspector({ k, x, edit, copy, remove }: Props) {
       <div className="flex gap-1 flex-wrap items-center">
         {nudge(faArrowLeft, "Sola", () => move(-step, 0))}{nudge(faArrowRight, "Sağa", () => move(step, 0))}
         {nudge(faArrowUp, "Yukarı", () => move(0, step))}{nudge(faArrowDown, "Aşağı", () => move(0, -step))}
+        <button className="btn" onClick={() => move(0, 0, step)}>İleri</button><button className="btn" onClick={() => move(0, 0, -step)}>Geri</button>
+        <button className="btn" onClick={() => edit({ z: k.d / 2 - x.d / 2 })}>Öne yasla</button><button className="btn" onClick={() => edit({ z: -k.d / 2 + x.d / 2 })}>Arkaya yasla</button>
         <select className="border rounded p-2" aria-label="Adım" value={step} onChange={e => setStep(+e.target.value)}>{[1, 5, 10, 50, 100].map(n => <option key={n} value={n}>{n} mm</option>)}</select>
       </div>
       <div className="grid grid-cols-3 gap-1">

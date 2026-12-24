@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { downloadPdf } from "@/lib/pdf";
 import { KINDS, GROUPS, Kind, Extra, snap } from "@/lib/extras";
 import { Box, Options } from "@/components/ui";
+import "@/lib/templates";
 import Inspector from "@/components/Inspector";
 import type { Picker } from "@/components/Scene";
 
@@ -36,7 +37,8 @@ export default function Page() {
   const [sel, setSel] = useState<string | null>(null);
   const chosen = k.extras?.find(x => x.id === sel);
   const edit = (id: string, p: Partial<Extra>) => setK(v => ({ ...v, extras: v.extras?.map(x => x.id === id ? { ...x, ...p } : x) }));
-  const [front, setFront] = useState(false);
+  const [view, setView] = useState("serbest");
+  const [depth, setDepth] = useState(false);
   const [left, setLeft] = useState(true);
   const [right, setRight] = useState(true);
   const [wall, setWall] = useState("");
@@ -49,18 +51,19 @@ export default function Page() {
   const remember = () => { hist.current = [...hist.current.slice(-49), k.extras ?? []]; };
   const undo = () => { const last = hist.current.pop(); if (last) set({ extras: last }); };
   function put(...list: Extra[]) { remember(); setK(v => ({ ...v, extras: [...(v.extras ?? []), ...list] })); setSel(list[list.length - 1].id); setExplode(0); setOpen(false); }
-  function drag(id: string, x: number, y: number) {
+  function drag(id: string, x: number, v: number, floor: boolean) {
     const me = k.extras?.find(e => e.id === id); if (!me) return;
     const others = (k.extras ?? []).filter(e => e.id !== id), side = k.type === "free" ? k.w / 2 : k.w / 2 - k.t;
     edit(id, {
       x: snap(x, me.w, [-side, 0, side, ...others.flatMap(o => [o.x - o.w / 2, o.x, o.x + o.w / 2])]),
-      y: snap(y, me.h, [-k.lift, k.h, ...others.flatMap(o => [o.y - o.h / 2, o.y + o.h / 2])]),
+      ...(floor ? { z: snap(v, me.d, [-k.d / 2, 0, k.d / 2, ...others.flatMap(o => [o.z - o.d / 2, o.z + o.d / 2])]) }
+        : { y: snap(v, me.h, [-k.lift, k.h, ...others.flatMap(o => [o.y - o.h / 2, o.y + o.h / 2])]) }),
     });
   }
-  function add(kind: Kind, at?: { x: number; y: number }) {
+  function add(kind: Kind, at?: { x: number; y?: number; z?: number }) {
     const [, w, h, d, mat] = KINDS[kind];
     const onFace = KINDS[kind].length > 5;
-    put({ id: crypto.randomUUID(), kind, w, h, d, mat, x: Math.round(at?.x ?? 0), y: Math.round(at ? at.y - k.lift : k.h / 2), z: onFace ? k.d / 2 + 10 : 0 });
+    put({ id: crypto.randomUUID(), kind, w, h, d, mat, x: Math.round(at?.x ?? 0), y: Math.round(at?.y !== undefined ? at.y - k.lift : k.h / 2), z: at?.z !== undefined ? Math.round(at.z) : onFace ? k.d / 2 + 10 : 0 });
   }
   const blank = () => { setSel(null); setK({ ...CATALOG.Mutfak[0], name: "Özel tasarım", type: "free", w: 1600, h: 2000, d: 600, lift: 0, extras: [], customer: k.customer, due: k.due }); };
 
@@ -139,12 +142,13 @@ export default function Page() {
       <section className="flex-1 min-w-0 flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
         <div className="flex-1 min-h-0 touch-none" onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const n = e.dataTransfer.getData("kind") as Kind; if (KINDS[n]) add(n, picker.current?.(e.clientX, e.clientY)); }}>
-          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} front={front} wall={wall} sizes={sizes} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
+          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} view={view} depth={depth} wall={wall} sizes={sizes} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
         <div className="flex flex-wrap gap-2 items-center p-3">
           <button className="btn" aria-pressed={left} onClick={() => setLeft(!left)}><Icon icon={faBars} /> Sol menü</button>
           <button className="btn" aria-pressed={right} onClick={() => setRight(!right)}><Icon icon={faSliders} /> Sağ menü</button>
           <button className="btn" onClick={() => setOpen(!open)}><Icon icon={faDoorOpen} /> {open ? "Kapat" : "Aç"}</button>
-          <button className={`btn ${front ? "bg-kalem" : ""}`} aria-pressed={front} onClick={() => setFront(!front)}>Önden görünüm</button>
+          <select className="btn" aria-label="Görünüm" value={view} onChange={e => setView(e.target.value)}><option value="serbest">Serbest görünüm</option><option value="on">Önden görünüm</option><option value="ust">Üstten görünüm</option></select>
+          <button className={`btn ${depth ? "bg-kalem" : ""}`} aria-pressed={depth} onClick={() => setDepth(!depth)}>İleri-geri sürükle</button>
           <button className="btn" onClick={undo}>Geri al</button>
           <label className="flex-1 text-sm">Parçalara ayır
             <input className="w-full accent-cam" type="range" min={0} max={0.6} step={0.05} value={explode} onChange={e => setExplode(+e.target.value)} /></label>

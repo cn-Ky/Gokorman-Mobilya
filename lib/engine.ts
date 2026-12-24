@@ -1,5 +1,5 @@
 import { Config, MATERIALS } from "./catalog";
-import { KINDS, READY } from "./extras";
+import { KINDS, READY, CYL, ROD } from "./extras";
 
 export type Panel = { name: string; size: [number, number, number]; pos: [number, number, number];
   mat: string; extra?: string; ready?: boolean; color?: string; rot?: number; shape?: "cyl" | "rod"; move?: "drawer" | "left" | "right"; group?: string };
@@ -20,7 +20,7 @@ export function build(k: Config): Panel[] {
       p("Çekmece arka", [x.w - 65, x.h - 46, 15], [x.x, y, x.z - x.d]);
       p("Çekmece dip", [x.w - 65, 8, x.d], [x.x, y - x.h / 2 + 27, x.z - x.d / 2 - 9]);
     } else if (x.kind === "kapak" || x.kind === "camkapak") p("Kapak", [x.w, x.h, x.d], [x.x, y, x.z], x.mat, x.swing ?? "left");
-    else p(label, [x.w, x.h, x.d], [x.x, y, x.z], x.mat, undefined, x.kind === "silindir" || x.kind === "yuvarlak" || x.kind === "saksi" || x.kind === "batarya" ? "cyl" : x.kind === "aski" ? "rod" : undefined);
+    else p(label, [x.w, x.h, x.d], [x.x, y, x.z], x.mat, undefined, CYL.has(x.kind) ? "cyl" : ROD.has(x.kind) ? "rod" : undefined);
     const a = ((x.rot ?? 0) * Math.PI) / 180;
     for (const m of mine) {
       const dx = m.pos[0] - x.x, dz = m.pos[2] - x.z;
