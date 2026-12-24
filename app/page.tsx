@@ -1,0 +1,130 @@
+"use client";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
+import { FontAwesomeIcon as Icon } from "@fortawesome/react-fontawesome";
+import { faFilePdf, faDoorOpen, faFileCsv, faFloppyDisk, faTrash, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
+import { CATALOG, MATERIALS, Config } from "@/lib/catalog";
+import { build, report } from "@/lib/engine";
+import { supabase } from "@/lib/supabase";
+import { downloadPdf } from "@/lib/pdf";
+
+const Scene = dynamic(() => import("@/components/Scene"), { ssr: false });
+const LIMITS = { w: [300, 4000], h: [300, 2800], d: [250, 1400], t: [16, 36], cols: [1, 8], shelves: [0, 8], drawers: [0, 5], lift: [0, 2000] } as const;
+const LABELS = { w: "Genişlik (mm)", h: "Yükseklik (mm)", d: "Derinlik (mm)", t: "Levha kalınlığı (mm)", cols: "Bölme", shelves: "Raf", drawers: "Çekmece", lift: "Yerden yükseklik (mm)" };
+const tl = (n: number) => n.toLocaleString("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 });
+type Saved = { id: string; name: string; config: Config };
+
+export default function Page() {
+  const [room, setRoom] = useState("Mutfak");
+  const [k, setK] = useState<Config>(CATALOG.Mutfak[0]);
+  const [open, setOpen] = useState(false);
+  const [explode, setExplode] = useState(0);
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [email, setEmail] = useState("");
+  const [user, setUser] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+  const [showPrice, setShowPrice] = useState(true);
+  const panels = useMemo(() => build(k), [k]);
+  const r = useMemo(() => report(k, panels), [k, panels]);
+  const set = (p: Partial<Config>) => setK(v => ({ ...v, ...p }));
+
+  async function load() {
+    const { data, error } = await supabase!.from("projects").select("id,name,config").order("created_at", { ascending: false });
+    if (error) setMsg("Projeler yüklenemedi: " + error.message); else setSaved(data as Saved[]);
+  }
+  useEffect(() => {
+    if (!supabase) return;
+    const { data } = supabase.auth.onAuthStateChange((_, s) => {
+      setUser(s?.user.email ?? null);
+      if (s) setTimeout(load, 0); else setSaved([]);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  async function login() {
+    const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
+    setMsg(error ? error.message : "Giriş bağlantısı e-postanıza gönderildi.");
+  }
+  async function save() {
+    const { error } = await supabase!.from("projects").insert({ name: k.name, config: k });
+    setMsg(error ? "Kaydedilemedi: " + error.message : "Kaydedildi."); if (!error) load();
+  }
+  async function remove(id: string) {
+    const { error } = await supabase!.from("projects").delete().eq("id", id);
+    if (error) setMsg("Silinemedi: " + error.message); else load();
+  }
+  async function pdf() {
+    const canvas = document.querySelector<HTMLCanvasElement>("section canvas");
+    if (!canvas) return setMsg("3D görünüm henüz hazır değil.");
+    try { await downloadPdf(k, panels, canvas.toDataURL("image/png"), showPrice); }
+    catch { setMsg("PDF oluşturulamadı. Sayfayı yenileyip tekrar deneyin."); }
+  }
+  function csv() {
+    const text = "\ufeffParça;Boy;En;Kalınlık;Adet;Malzeme\n" + r.rows.map(x => [x.name, x.l, x.w, x.t, x.qty, x.mat].join(";")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "kesim-listesi.csv"; a.click();
+  }
+
+  return (
+    <main className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr_20rem]">
+      <nav className="p-4 space-y-4 lg:h-screen lg:overflow-auto">
+        <h1 className="text-2xl font-bold"><img src="/icon.svg" alt="" className="inline w-9 h-9 mr-2" />Gökorman</h1>
+        <select className="field" aria-label="Mekân" value={room} onChange={e => setRoom(e.target.value)}>
+          {Object.keys(CATALOG).map(n => <option key={n}>{n}</option>)}
+        </select>
+        <div className="grid gap-2">
+          {CATALOG[room].map(x => <button key={x.name} className={`btn text-left ${k.name === x.name ? "bg-kalem" : ""}`} onClick={() => { setK({ ...x, customer: k.customer, due: k.due }); setOpen(false); }}>{x.name}</button>)}
+        </div>
+        {supabase ? (user ? <>
+          <p className="text-sm break-all">{user}</p>
+          <button className="btn w-full" onClick={save}><Icon icon={faFloppyDisk} /> Tasarımı kaydet</button>
+          {saved.map(s => <div key={s.id} className="flex gap-1">
+            <button className="btn flex-1 text-left" onClick={() => setK(s.config)}>{s.config.customer || "Müşterisiz"}: {s.name} {s.config.due}</button>
+            <button className="btn" aria-label="Sil" onClick={() => remove(s.id)}><Icon icon={faTrash} /></button>
+          </div>)}
+          <button className="btn" onClick={() => supabase!.auth.signOut()}>Çıkış yap</button>
+        </> : <>
+          <input className="field" type="email" placeholder="E-posta" value={email} onChange={e => setEmail(e.target.value)} />
+          <button className="btn w-full" onClick={login}><Icon icon={faRightToBracket} /> Giriş bağlantısı gönder</button>
+        </>) : <p className="text-sm">Kaydetmek için .env.local dosyasına Supabase bilgilerini ekleyin.</p>}
+        <p role="status" className="text-sm">{msg}</p>
+      </nav>
+
+      <section className="flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
+        <div className="flex-1 min-h-0"><Scene panels={panels} k={k} open={open} explode={explode} /></div>
+        <div className="flex gap-4 items-center p-3">
+          <button className="btn" onClick={() => setOpen(!open)}><Icon icon={faDoorOpen} /> {open ? "Kapat" : "Aç"}</button>
+          <label className="flex-1 text-sm">Parçalara ayır
+            <input className="w-full accent-cam" type="range" min={0} max={0.6} step={0.05} value={explode} onChange={e => setExplode(+e.target.value)} /></label>
+        </div>
+      </section>
+
+      <aside className="p-4 space-y-4 lg:h-screen lg:overflow-auto">
+        <h2 className="text-lg font-bold">{k.name}</h2>
+        <label className="block text-sm">Müşteri<input className="field" value={k.customer ?? ""} onChange={e => set({ customer: e.target.value })} /></label>
+        <label className="block text-sm">Teslim tarihi<input className="field" type="date" value={k.due ?? ""} onChange={e => set({ due: e.target.value })} /></label>
+        {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).filter(f => k.type === "cabinet" || ["w", "h", "d", "t"].includes(f)).map(f =>
+          <label key={f} className="block text-sm">{LABELS[f]}: <b>{k[f]}</b>
+            <input className="w-full accent-cam" type="range" min={LIMITS[f][0]} max={LIMITS[f][1]} step={LIMITS[f][1] > 40 ? 10 : 1} value={k[f]} onChange={e => set({ [f]: +e.target.value })} /></label>)}
+        {k.type === "cabinet" && <label className="flex gap-2 text-sm"><input type="checkbox" checked={k.doors} onChange={e => set({ doors: e.target.checked })} />Kapaklı</label>}
+        {(["body", "front"] as const).filter(f => f === "body" || k.type === "cabinet").map(f =>
+          <label key={f} className="block text-sm">{f === "body" ? "Gövde" : "Ön yüz"}
+            <select className="field" value={k[f]} onChange={e => set({ [f]: e.target.value })}>
+              {Object.entries(MATERIALS).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
+            </select></label>)}
+        {k.w / k.cols > 900 && k.type === "cabinet" && <p className="text-sm bg-kalem/40 p-2 rounded">Bölme 900 mm’den geniş: raf sarkabilir. Bölme sayısını artırın.</p>}
+
+        <h2 className="text-lg font-bold">Tahmini satış fiyatı: {tl(r.total)}</h2>
+        <ul className="text-sm">{Object.entries(r.cost).map(([n, v]) => <li key={n} className="flex justify-between"><span>{n}</span><span>{tl(v)}</span></li>)}</ul>
+        <p className="text-sm">Yaklaşık {r.sheets} plaka (2800×2100), {r.area.toFixed(1)} m², {r.edge.toFixed(1)} m kenar bandı. Kâr %25 dahil.</p>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={showPrice} onChange={e => setShowPrice(e.target.checked)} />PDF’te fiyat görünsün</label>
+        <button className="btn w-full bg-kalem" onClick={pdf}><Icon icon={faFilePdf} /> PDF şablonunu indir</button>
+        <p role="status" className="text-sm">{msg}</p>
+        <button className="btn" onClick={csv}><Icon icon={faFileCsv} /> Kesim listesini indir</button>
+        <table className="w-full text-xs text-left">
+          <thead><tr><th>Parça</th><th>Ölçü (mm)</th><th>Adet</th></tr></thead>
+          <tbody>{r.rows.map((x, i) => <tr key={i} className="border-t border-ceviz/20"><td>{x.name}</td><td>{x.l}×{x.w}×{x.t}</td><td>{x.qty}</td></tr>)}</tbody>
+        </table>
+      </aside>
+    </main>
+  );
+}

@@ -1,0 +1,4 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+body { @apply bg-kagit text-ceviz; }
+.btn { @apply border border-ceviz/30 rounded px-3 py-2 text-sm hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cam; }
+.field { @apply w-full rounded border border-ceviz/30 bg-white px-2 py-1; }
