@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { FontAwesomeIcon as Icon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faArrowRight, faArrowUp, faArrowDown, faCopy, faTrash, faRotateRight } from "@fortawesome/free-solid-svg-icons";
 import { Config, MATERIALS } from "@/lib/catalog";
+import { Options } from "./ui";
 import { Extra, KINDS } from "@/lib/extras";
 
 type Props = { k: Config; x: Extra; edit: (p: Partial<Extra>) => void; copy: (list: Extra[]) => void; remove: () => void };
@@ -50,7 +51,8 @@ export default function Inspector({ k, x, edit, copy, remove }: Props) {
         <button className="btn" onClick={() => edit({ rot: ((x.rot ?? 0) + 90) % 360 })}><Icon icon={faRotateRight} /> {x.rot ?? 0}°</button>
       </div>
       <label className="block">Malzeme<select className="field" value={x.mat} onChange={e => edit({ mat: e.target.value, color: undefined })}>
-        {Object.entries(MATERIALS).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}</select></label>
+        
+        <Options /></select></label>
       <label className="flex gap-2 items-center">Özel renk<input type="color" value={x.color ?? MATERIALS[x.mat].color} onChange={e => edit({ color: e.target.value })} /></label>
       {x.kind === "modul" && <><div className="grid grid-cols-3 gap-1">{num("cols", "Bölme", 1, 1)}{num("shelves", "Raf", 1, 0)}{num("drawers", "Çekmece", 0, 0)}</div>
         <label className="flex gap-2"><input type="checkbox" checked={x.doors ?? true} onChange={e => edit({ doors: e.target.checked })} />Kapaklı</label></>}

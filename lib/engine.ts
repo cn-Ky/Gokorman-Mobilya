@@ -1,8 +1,8 @@
 import { Config, MATERIALS } from "./catalog";
-import { KINDS } from "./extras";
+import { KINDS, READY } from "./extras";
 
 export type Panel = { name: string; size: [number, number, number]; pos: [number, number, number];
-  mat: string; extra?: string; color?: string; rot?: number; shape?: "cyl" | "rod"; move?: "drawer" | "left" | "right"; group?: string };
+  mat: string; extra?: string; ready?: boolean; color?: string; rot?: number; shape?: "cyl" | "rod"; move?: "drawer" | "left" | "right"; group?: string };
 
 /** Ölçüler mm; orijin zeminin ortası. */
 export function build(k: Config): Panel[] {
@@ -20,11 +20,11 @@ export function build(k: Config): Panel[] {
       p("Çekmece arka", [x.w - 65, x.h - 46, 15], [x.x, y, x.z - x.d]);
       p("Çekmece dip", [x.w - 65, 8, x.d], [x.x, y - x.h / 2 + 27, x.z - x.d / 2 - 9]);
     } else if (x.kind === "kapak" || x.kind === "camkapak") p("Kapak", [x.w, x.h, x.d], [x.x, y, x.z], x.mat, x.swing ?? "left");
-    else p(label, [x.w, x.h, x.d], [x.x, y, x.z], x.mat, undefined, x.kind === "silindir" || x.kind === "yuvarlak" ? "cyl" : x.kind === "aski" ? "rod" : undefined);
+    else p(label, [x.w, x.h, x.d], [x.x, y, x.z], x.mat, undefined, x.kind === "silindir" || x.kind === "yuvarlak" || x.kind === "saksi" || x.kind === "batarya" ? "cyl" : x.kind === "aski" ? "rod" : undefined);
     const a = ((x.rot ?? 0) * Math.PI) / 180;
     for (const m of mine) {
       const dx = m.pos[0] - x.x, dz = m.pos[2] - x.z;
-      list.push({ ...m, extra: x.id, rot: x.rot, move: x.rot ? undefined : m.move, color: m.mat === x.mat ? x.color : undefined,
+      list.push({ ...m, extra: x.id, ready: READY.has(x.kind), rot: x.rot, move: x.rot ? undefined : m.move, color: m.mat === x.mat ? x.color : undefined,
         pos: [x.x + dx * Math.cos(a) + dz * Math.sin(a), m.pos[1], x.z - dx * Math.sin(a) + dz * Math.cos(a)] });
     }
   }
@@ -96,7 +96,7 @@ function carcass(k: Config): Panel[] {
 
 /** [bantlanacak uzun kenar, kısa kenar] sayısı */
 export function bands(p: Panel): [number, number] {
-  if (["back", "cam", "ayna", "metal", "led"].includes(p.mat)) return [0, 0];
+  if (["back", "cam", "fume", "ayna", "metal", "pirinc", "mat_siyah", "led", "kumas"].includes(p.mat)) return [0, 0];
   if ((p.extra && !p.group?.includes(":g")) || p.mat === "front" || ["Tabla", "Yan ayak", "Kuşak"].includes(p.name)) return [2, 2];
   const [, w, l] = [...p.size].sort((a, b) => a - b);
   if (p.name.startsWith("Çekmece")) return [1, 0];
@@ -119,7 +119,7 @@ export function report(k: Config, panels: Panel[]) {
   let material = 0, area = 0, edge = 0;
   for (const [index, p] of panels.entries()) {
     const [long, short] = bands(p);
-    if (p.mat === "metal" || p.mat === "led") continue;
+    if (p.ready || ["metal", "pirinc", "mat_siyah", "led"].includes(p.mat)) continue;
     const [t, w, l] = [...p.size].sort((a, b) => a - b).map(Math.round);
     const key = p.mat === "front" ? k.front : p.mat === "body" || p.mat === "back" ? k.body : p.mat;
     const mat = p.mat === "back" ? "Arkalık levha" : MATERIALS[key].label + (p.color ? ` (${p.color})` : "");
@@ -130,7 +130,7 @@ export function report(k: Config, panels: Panel[]) {
     const r = rows.get(id) ?? { name: p.name, l, w, t, mat, long, short, qty: 0, ids: [] as number[] }; r.qty++; r.ids.push(index); rows.set(id, r);
   }
   const doors = panels.filter(p => p.name === "Kapak").length, drawers = panels.filter(p => p.name === "Çekmece ön").length;
-  const cost = { Levha: material * 1.15, "Kenar bandı": edge * 18, Hırdavat: doors * 160 + drawers * 320 + panels.filter(p => p.name.endsWith("ulp")).length * 60 + panels.filter(p => p.name === "LED şerit").length * 250 + 150, İşçilik: area * 350 };
-  const total = Object.values(cost).reduce((a, b) => a + b, 0) * 1.25; // %25 kâr
+  const cost = { Levha: material * 1.15, "Kenar bandı": edge * 18, Hırdavat: doors * 160 + drawers * 320 + panels.filter(p => p.name.endsWith("ulp")).length * 60 + panels.filter(p => p.name === "LED şerit").length * 250 + 150, İşçilik: area * (k.labor ?? 350) };
+  const total = Object.values(cost).reduce((a, b) => a + b, 0) * (1 + (k.margin ?? 25) / 100);
   return { rows: [...rows.values()], area, edge, cost, total, sheets: Math.ceil((area * 1.15) / (2.8 * 2.1)) };
 }

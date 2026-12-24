@@ -2,12 +2,13 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon as Icon } from "@fortawesome/react-fontawesome";
-import { faFilePdf, faDoorOpen, faFileCsv, faFloppyDisk, faTrash, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
+import { faFilePdf, faBars, faSliders, faCamera, faDoorOpen, faFileCsv, faFloppyDisk, faTrash, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
 import { CATALOG, MATERIALS, Config } from "@/lib/catalog";
 import { build, report } from "@/lib/engine";
 import { supabase } from "@/lib/supabase";
 import { downloadPdf } from "@/lib/pdf";
-import { KINDS, Kind, Extra, snap } from "@/lib/extras";
+import { KINDS, GROUPS, Kind, Extra, snap } from "@/lib/extras";
+import { Box, Options } from "@/components/ui";
 import Inspector from "@/components/Inspector";
 import type { Picker } from "@/components/Scene";
 
@@ -36,6 +37,14 @@ export default function Page() {
   const chosen = k.extras?.find(x => x.id === sel);
   const edit = (id: string, p: Partial<Extra>) => setK(v => ({ ...v, extras: v.extras?.map(x => x.id === id ? { ...x, ...p } : x) }));
   const [front, setFront] = useState(false);
+  const [left, setLeft] = useState(true);
+  const [right, setRight] = useState(true);
+  const [wall, setWall] = useState("");
+  const [sizes, setSizes] = useState(false);
+  const [query, setQuery] = useState("");
+  function photo() {
+    const a = document.createElement("a"); a.href = document.querySelector<HTMLCanvasElement>("section canvas")!.toDataURL("image/png"); a.download = `gokorman-${k.name}.png`; a.click();
+  }
   const hist = useRef<Extra[][]>([]);
   const remember = () => { hist.current = [...hist.current.slice(-49), k.extras ?? []]; };
   const undo = () => { const last = hist.current.pop(); if (last) set({ extras: last }); };
@@ -92,21 +101,25 @@ export default function Page() {
   }
 
   return (
-    <main className="min-h-screen lg:grid lg:grid-cols-[15rem_1fr_20rem]">
-      <nav className="p-4 space-y-4 lg:h-screen lg:overflow-auto">
+    <main className="min-h-screen lg:flex">
+      <nav className={left ? "p-3 space-y-2 lg:w-60 lg:shrink-0 lg:h-screen lg:overflow-auto" : "hidden"}>
         <h1 className="text-2xl font-bold"><img src="/icon.svg" alt="" className="inline w-9 h-9 mr-2" />Gökorman</h1>
-        <select className="field" aria-label="Mekân" value={room} onChange={e => setRoom(e.target.value)}>
+        <Box title="Hazır şablonlar" open><select className="field" aria-label="Mekân" value={room} onChange={e => setRoom(e.target.value)}>
           {Object.keys(CATALOG).map(n => <option key={n}>{n}</option>)}
         </select>
         <div className="grid gap-2">
           {CATALOG[room].map(x => <button key={x.name} className={`btn text-left ${k.name === x.name ? "bg-kalem" : ""}`} onClick={() => { setK({ ...x, customer: k.customer, due: k.due }); setOpen(false); }}>{x.name}</button>)}
         </div>
+        </Box>
         <button className="btn w-full bg-cam text-white hover:bg-ceviz" onClick={blank}>Sıfırdan boş tasarım</button>
-        <h2 className="font-bold">Parçalar</h2>
-        <p className="text-xs">Sahneye sürükleyin ya da dokunun. Eklediğiniz parçayı sahnede tutup taşıyın.</p>
-        <div className="grid grid-cols-2 gap-1">
-          {(Object.keys(KINDS) as Kind[]).map(n => <button key={n} draggable className="btn cursor-grab" onDragStart={e => e.dataTransfer.setData("kind", n)} onClick={() => add(n)}>{KINDS[n][0]}</button>)}
-        </div>
+        <input className="field" placeholder="Parça ara" value={query} onChange={e => setQuery(e.target.value)} />
+        <p className="text-xs">Parçayı sahneye sürükleyin ya da dokunun.</p>
+        {Object.entries(GROUPS).map(([title, ids], g) => <Box key={title + !!query} title={title} open={!!query || g === 0}>
+          <div className="grid grid-cols-2 gap-1">
+            {(ids.split(" ") as Kind[]).filter(n => KINDS[n][0].toLocaleLowerCase("tr").includes(query.toLocaleLowerCase("tr"))).map(n =>
+              <button key={n} draggable className="btn cursor-grab" onDragStart={e => e.dataTransfer.setData("kind", n)} onClick={() => add(n)}>{KINDS[n][0]}</button>)}
+          </div></Box>)}
+        <Box title="Projelerim">
         {supabase ? (user ? <>
           <p className="text-sm break-all">{user}</p>
           <button className="btn w-full" onClick={save}><Icon icon={faFloppyDisk} /> Tasarımı kaydet</button>
@@ -119,14 +132,17 @@ export default function Page() {
           <input className="field" type="email" placeholder="E-posta" value={email} onChange={e => setEmail(e.target.value)} />
           <button className="btn w-full" onClick={login}><Icon icon={faRightToBracket} /> Giriş bağlantısı gönder</button>
         </>) : <p className="text-sm">Kaydetmek için .env.local dosyasına Supabase bilgilerini ekleyin.</p>}
+        </Box>
         <p role="status" className="text-sm">{msg}</p>
       </nav>
 
-      <section className="flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
+      <section className="flex-1 min-w-0 flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
         <div className="flex-1 min-h-0 touch-none" onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const n = e.dataTransfer.getData("kind") as Kind; if (KINDS[n]) add(n, picker.current?.(e.clientX, e.clientY)); }}>
-          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} front={front} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
-        <div className="flex gap-4 items-center p-3">
+          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} front={front} wall={wall} sizes={sizes} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
+        <div className="flex flex-wrap gap-2 items-center p-3">
+          <button className="btn" aria-pressed={left} onClick={() => setLeft(!left)}><Icon icon={faBars} /> Sol menü</button>
+          <button className="btn" aria-pressed={right} onClick={() => setRight(!right)}><Icon icon={faSliders} /> Sağ menü</button>
           <button className="btn" onClick={() => setOpen(!open)}><Icon icon={faDoorOpen} /> {open ? "Kapat" : "Aç"}</button>
           <button className={`btn ${front ? "bg-kalem" : ""}`} aria-pressed={front} onClick={() => setFront(!front)}>Önden görünüm</button>
           <button className="btn" onClick={undo}>Geri al</button>
@@ -135,38 +151,54 @@ export default function Page() {
         </div>
       </section>
 
-      <aside className="p-4 space-y-4 lg:h-screen lg:overflow-auto">
+      <aside className={right ? "p-3 space-y-2 lg:w-80 lg:shrink-0 lg:h-screen lg:overflow-auto" : "hidden"}>
         <h2 className="text-lg font-bold">{k.name}</h2>
-        <label className="block text-sm">Müşteri<input className="field" value={k.customer ?? ""} onChange={e => set({ customer: e.target.value })} /></label>
+        <Box title="Müşteri ve teslim"><label className="block text-sm">Müşteri<input className="field" value={k.customer ?? ""} onChange={e => set({ customer: e.target.value })} /></label>
         <label className="block text-sm">Teslim tarihi<input className="field" type="date" value={k.due ?? ""} onChange={e => set({ due: e.target.value })} /></label>
+        </Box>
         {chosen && <Inspector key={chosen.id} k={k} x={chosen} copy={list => put(...list)} edit={v => { remember(); edit(chosen.id, v); }}
           remove={() => { remember(); set({ extras: k.extras?.filter(e => e.id !== chosen.id) }); setSel(null); }} />}
-        <label className="block text-sm">Kulp<select className="field" value={k.handle ?? "bar"} onChange={e => set({ handle: e.target.value as Config["handle"] })}>
+        <Box title="Kapak ve kulp"><label className="block text-sm">Kulp<select className="field" value={k.handle ?? "bar"} onChange={e => set({ handle: e.target.value as Config["handle"] })}>
           <option value="bar">Çubuk kulp</option><option value="dugme">Düğme kulp</option><option value="profil">Boy profil kulp</option><option value="yok">Kulpsuz</option></select></label>
         <label className="block text-sm">Kapak modeli<select className="field" value={k.style ?? "duz"} onChange={e => set({ style: e.target.value as Config["style"] })}>
           <option value="duz">Düz</option><option value="cerceve">Geniş çerçeveli cam</option><option value="cam">İnce çerçeveli cam</option></select></label>
+        </Box><Box title="Ölçüler" open>
         {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).filter(f => k.type === "cabinet" || ["w", "h", "d", ...(k.type === "table" ? ["t"] : [])].includes(f)).map(f =>
           <label key={f} className="block text-sm">{LABELS[f]}: <b>{k[f]}</b>
             <input className="w-full accent-cam" type="range" min={LIMITS[f][0]} max={LIMITS[f][1]} step={LIMITS[f][1] > 40 ? 10 : 1} value={k[f]} onChange={e => set({ [f]: +e.target.value })} /></label>)}
         {k.type === "cabinet" && <label className="flex gap-2 text-sm"><input type="checkbox" checked={k.doors} onChange={e => set({ doors: e.target.checked })} />Kapaklı</label>}
+        </Box><Box title="Malzemeler" open>
         {(["body", "front"] as const).filter(f => f === "body" || k.type === "cabinet").map(f =>
           <label key={f} className="block text-sm">{f === "body" ? "Gövde" : "Ön yüz"}
             <select className="field" value={k[f]} onChange={e => set({ [f]: e.target.value })}>
-              {Object.entries(MATERIALS).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
+              <Options />
             </select></label>)}
+        </Box>
+        <Box title="Oda ve görünüm">
+          <label className="flex gap-2 items-center text-sm">Duvar rengi<input type="color" value={wall || "#dfe5df"} onChange={e => setWall(e.target.value)} /><button className="btn" onClick={() => setWall("")}>Duvarsız</button></label>
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={sizes} onChange={e => setSizes(e.target.checked)} />Ölçüleri sahnede göster</label>
+          <button className="btn" onClick={photo}><Icon icon={faCamera} /> Görseli indir</button>
+        </Box>
         {k.w / k.cols > 900 && k.type === "cabinet" && <p className="text-sm bg-kalem/40 p-2 rounded">Bölme 900 mm’den geniş: raf sarkabilir. Bölme sayısını artırın.</p>}
 
+        <Box title="Fiyat ve çıktılar" open>
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <label>Kâr (%)<input className="field" type="number" min={0} value={k.margin ?? 25} onChange={e => set({ margin: Math.max(0, +e.target.value) })} /></label>
+          <label>İşçilik (TL/m²)<input className="field" type="number" min={0} value={k.labor ?? 350} onChange={e => set({ labor: Math.max(0, +e.target.value) })} /></label>
+        </div>
         <h2 className="text-lg font-bold">Tahmini satış fiyatı: {tl(r.total)}</h2>
         <ul className="text-sm">{Object.entries(r.cost).map(([n, v]) => <li key={n} className="flex justify-between"><span>{n}</span><span>{tl(v)}</span></li>)}</ul>
-        <p className="text-sm">Yaklaşık {r.sheets} plaka (2800×2100), {r.area.toFixed(1)} m², {r.edge.toFixed(1)} m kenar bandı. Kâr %25 dahil.</p>
+        <p className="text-sm">Yaklaşık {r.sheets} plaka (2800×2100), {r.area.toFixed(1)} m², {r.edge.toFixed(1)} m kenar bandı.</p>
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={showPrice} onChange={e => setShowPrice(e.target.checked)} />PDF’te fiyat görünsün</label>
         <button className="btn w-full bg-kalem" onClick={pdf}><Icon icon={faFilePdf} /> PDF şablonunu indir</button>
         <p role="status" className="text-sm">{msg}</p>
         <button className="btn" onClick={csv}><Icon icon={faFileCsv} /> Kesim listesini indir</button>
+        </Box><Box title="Kesim listesi">
         <table className="w-full text-xs text-left">
           <thead><tr><th>Parça</th><th>Ölçü (mm)</th><th>Adet</th></tr></thead>
           <tbody>{r.rows.map((x, i) => <tr key={i} className="border-t border-ceviz/20"><td>{x.name}</td><td>{x.l}×{x.w}×{x.t}</td><td>{x.qty}</td></tr>)}</tbody>
         </table>
+        </Box>
       </aside>
     </main>
   );

@@ -1,6 +1,6 @@
 "use client";
 import { Canvas, useFrame, useThree, ThreeEvent } from "@react-three/fiber";
-import { OrbitControls, Edges, ContactShadows, Grid, Bounds } from "@react-three/drei";
+import { OrbitControls, Edges, ContactShadows, Grid, Bounds, Html } from "@react-three/drei";
 import { useEffect, useRef, MutableRefObject } from "react";
 import * as THREE from "three";
 import { Config, MATERIALS } from "@/lib/catalog";
@@ -8,6 +8,19 @@ import { Panel } from "@/lib/engine";
 
 type Edit = { selected: string | null; onSelect: (id: string) => void; onMove: (id: string, x: number, y: number) => void };
 export type Picker = (cx: number, cy: number) => { x: number; y: number };
+
+const cache = new Map<string, THREE.CanvasTexture>();
+function wood(color: string) {
+  let t = cache.get(color);
+  if (t) return t;
+  const el = document.createElement("canvas"); el.width = el.height = 256;
+  const c = el.getContext("2d")!; c.fillStyle = color; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 97) % 256; c.strokeStyle = `rgba(60,30,10,${0.08 + (i % 5) * 0.035})`; c.lineWidth = 1 + (i % 3);
+    c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + (i % 7) - 3, 80, x - (i % 9) + 4, 170, x, 256); c.stroke();
+  }
+  t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; cache.set(color, t); return t;
+}
 
 function Front({ on, k }: { on: boolean; k: Config }) {
   const get = useThree(v => v.get);
@@ -67,14 +80,16 @@ function Part({ ps, k, open, explode, selected, onSelect, onMove }: { ps: Panel[
         const e = 1 + explode;
         const at = [p.pos[0] * e - hinge, k.lift + (p.pos[1] - k.lift) * e, p.pos[2] * (1 + explode * 2) - hz];
         return (
-          <mesh key={i} castShadow rotation={[0, ((p.rot ?? 0) * Math.PI) / 180, 0]} position={at.map(v => v * S) as [number, number, number]}>
+          <mesh key={i} rotation={[0, ((p.rot ?? 0) * Math.PI) / 180, 0]} position={at.map(v => v * S) as [number, number, number]}>
             {p.shape === "cyl" ? <cylinderGeometry args={[p.size[0] * S / 2, p.size[0] * S / 2, p.size[1] * S, 40]} />
               : p.shape === "rod" ? <cylinderGeometry args={[p.size[1] * S / 2, p.size[1] * S / 2, p.size[0] * S, 20]} onUpdate={g => { if (!g.userData.r) { g.rotateZ(Math.PI / 2); g.userData.r = true; } }} />
               : p.name === "Düğme kulp" ? <sphereGeometry args={[p.size[0] * S / 2, 20, 14]} />
               : <boxGeometry args={p.size.map(v => v * S) as [number, number, number]} />}
-            <meshStandardMaterial color={p.color ?? MATERIALS[p.mat === "front" ? k.front : MATERIALS[p.mat] ? p.mat : k.body].color}
-              roughness={["metal", "ayna", "cam"].includes(p.mat) ? 0.15 : 0.65} metalness={p.mat === "metal" || p.mat === "ayna" ? 0.6 : 0}
-              transparent={p.mat === "cam"} opacity={p.mat === "cam" ? 0.35 : 1} emissive={p.mat === "led" ? "#ffd36b" : "#000000"} />
+            <meshStandardMaterial key={`${p.mat}-${p.color}-${k.front}-${k.body}`} polygonOffset polygonOffsetFactor={p.extra ? -1 : i % 3} polygonOffsetUnits={1}
+              map={!p.color && MATERIALS[p.mat === "front" ? k.front : MATERIALS[p.mat] ? p.mat : k.body].wood ? wood(MATERIALS[p.mat === "front" ? k.front : MATERIALS[p.mat] ? p.mat : k.body].color) : null}
+              color={p.color ?? (MATERIALS[p.mat === "front" ? k.front : MATERIALS[p.mat] ? p.mat : k.body].wood ? "#ffffff" : MATERIALS[p.mat === "front" ? k.front : MATERIALS[p.mat] ? p.mat : k.body].color)}
+              roughness={["metal", "pirinc", "ayna", "cam", "fume"].includes(p.mat) ? 0.15 : 0.65} metalness={["metal", "pirinc", "ayna"].includes(p.mat) ? 0.6 : 0}
+              transparent={p.mat === "cam" || p.mat === "fume"} opacity={p.mat === "cam" ? 0.35 : p.mat === "fume" ? 0.6 : 1} emissive={p.mat === "led" ? "#ffd36b" : "#000000"} />
             <Edges color={extra && selected === extra.id ? "#f2b705" : "#2b211b"} />
           </mesh>
         );
@@ -83,21 +98,24 @@ function Part({ ps, k, open, explode, selected, onSelect, onMove }: { ps: Panel[
   );
 }
 
-export default function Scene(props: { panels: Panel[]; k: Config; open: boolean; explode: number; picker: MutableRefObject<Picker | null>; front: boolean; onClear: () => void } & Edit) {
+export default function Scene(props: { panels: Panel[]; k: Config; open: boolean; explode: number; picker: MutableRefObject<Picker | null>; front: boolean; wall: string; sizes: boolean; onClear: () => void } & Edit) {
   const groups = new Map<string, Panel[]>();
   props.panels.forEach((p, i) => { const id = p.group ?? `s${i}`; groups.set(id, [...(groups.get(id) ?? []), p]); });
   return (
-    <Canvas onPointerMissed={props.onClear} gl={{ preserveDrawingBuffer: true }} shadows camera={{ position: [2.4, 1.8, 3.4], fov: 40 }}>
+    <Canvas onPointerMissed={props.onClear} gl={{ preserveDrawingBuffer: true }} camera={{ position: [2.4, 1.8, 3.4], fov: 40 }}>
       <color attach="background" args={["#dfe5df"]} />
       <hemisphereLight intensity={1.1} groundColor="#8a7a68" />
-      <directionalLight position={[3, 5, 4]} intensity={1.6} castShadow />
+      <directionalLight position={[3, 5, 4]} intensity={1.6} />
       <Front on={props.front} k={props.k} />
       <Drop picker={props.picker} />
       <Bounds key={props.k.name} fit clip observe margin={1.25}>
         <group><mesh visible={false} position={[0, (props.k.lift + props.k.h / 2) / 1000, 0]}><boxGeometry args={[props.k.w / 1000, props.k.h / 1000, props.k.d / 1000]} /></mesh>{[...groups].map(([id, ps]) => <Part key={id} ps={ps} {...props} />)}</group>
       </Bounds>
-      <Grid infiniteGrid cellSize={0.1} sectionSize={1} cellColor="#b9c4bb" sectionColor="#8fa095" fadeDistance={12} />
-      <ContactShadows opacity={0.4} scale={8} blur={2} />
+      <Grid position={[0, -0.004, 0]} infiniteGrid cellSize={0.1} sectionSize={1} cellColor="#b9c4bb" sectionColor="#8fa095" fadeDistance={12} />
+      <ContactShadows position={[0, -0.002, 0]} opacity={0.4} scale={8} blur={2} />
+      {props.wall && <mesh position={[0, 1.5, -props.k.d / 2000 - 0.03]}><planeGeometry args={[Math.max(4, props.k.w / 1000 + 1.5), 3]} /><meshStandardMaterial color={props.wall} /></mesh>}
+      {props.sizes && ([[0, props.k.lift + props.k.h + 120, props.k.w], [props.k.w / 2 + 180, props.k.lift + props.k.h / 2, props.k.h]] as const).map(([x, y, v], i) =>
+        <Html key={i} center position={[x / 1000, y / 1000, props.k.d / 2000]}><span className="whitespace-nowrap rounded bg-ceviz px-2 py-1 text-xs text-white">{i ? "Yükseklik" : "Genişlik"} {v / 10} cm</span></Html>)}
       <OrbitControls makeDefault enableRotate={!props.front} maxPolarAngle={Math.PI / 2} />
     </Canvas>
   );
