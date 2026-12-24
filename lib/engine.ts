@@ -1,8 +1,9 @@
 import { Config, MATERIALS } from "./catalog";
+import { DETAIL } from "./detail";
 import { KINDS, READY, CYL, ROD } from "./extras";
 
 export type Panel = { name: string; size: [number, number, number]; pos: [number, number, number];
-  mat: string; extra?: string; ready?: boolean; color?: string; rot?: number; shape?: "cyl" | "rod"; move?: "drawer" | "left" | "right"; group?: string };
+  mat: string; extra?: string; ready?: boolean; color?: string; rot?: number; shape?: "cyl" | "rod" | "disc"; move?: "drawer" | "left" | "right"; group?: string };
 
 /** Ölçüler mm; orijin zeminin ortası. */
 export function build(k: Config): Panel[] {
@@ -11,7 +12,12 @@ export function build(k: Config): Panel[] {
     const id = `e:${x.id}`, label = x.name || KINDS[x.kind][0], y = x.y + k.lift, mine: Panel[] = [];
     const p = (name: string, size: Panel["size"], pos: Panel["pos"], mat = x.mat, move?: Panel["move"], shape?: Panel["shape"]) =>
       mine.push({ name, size, pos, mat, move, shape, group: id });
-    if (x.kind === "modul") {
+    if (DETAIL[x.kind]) {
+      for (const row of DETAIL[x.kind].split("|")) {
+        const [dx, dy, dz, fw, fh, fd, mat, shape] = row.split(",");
+        p(label, [+fw * x.w, +fh * x.h, +fd * x.d], [x.x + +dx * x.w, y + +dy * x.h, x.z + +dz * x.d], mat || x.mat, undefined, (shape || undefined) as Panel["shape"]);
+      }
+    } else if (x.kind === "modul") {
       for (const m of carcass({ ...k, type: "cabinet", w: x.w, h: x.h, d: x.d, t: 18, lift: 0, cols: Math.max(1, x.cols ?? 1), shelves: x.shelves ?? 1, drawers: x.drawers ?? 0, doors: x.doors ?? true }))
         mine.push({ ...m, mat: m.mat === "front" ? x.mat : m.mat, group: `${id}:${m.group ?? "g"}`, pos: [m.pos[0] + x.x, m.pos[1] + y - x.h / 2, m.pos[2] + x.z] });
     } else if (x.kind === "cekmece") {

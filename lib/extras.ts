@@ -36,6 +36,7 @@ more("Profil ve ahşap", "torna,Torna ayak,70,450,70,ceviz;cubuk,Yuvarlak çubuk
 more("Metal ve donanım", "profil,Metal profil,1200,30,30,mat_siyah;direk,Metal dikme,30,2000,30,mat_siyah;boru,Metal boru,800,30,30,pirinc;menfez,Havalandırma ızgarası,400,80,10,metal;kablo,Kablo kapağı,80,10,80,mat_siyah;teker,Teker,60,60,60,mat_siyah;kosebent,Köşebent,60,60,40,metal", true);
 more("Döşeme ve dekor", "puf,Puf,450,420,450,kumas;kirlent,Kırlent,450,450,120,pudra;hali,Halı,2000,10,1400,kumas;perde,Perde,900,2300,60,krem;tablo,Tablo,700,500,30,hardal;saat,Duvar saati,350,350,40,siyah;vazo,Vazo,160,320,160,petrol;kitap,Kitap dizisi,300,240,180,bordo;abajur,Abajur,300,350,300,krem;bitki,Saksı bitkisi,300,600,300,yesil", true);
 more("Beyaz eşya ve tesisat", "klozet,Klozet,380,420,650,beyaz;dus,Duş camı,900,2000,8,cam;kuvet,Küvet,1700,550,750,beyaz;klima,Klima,900,300,220,beyaz;sofben,Termosifon,450,800,450,beyaz;kahve,Kahve makinesi,300,380,400,siyah;bilgisayar,Monitör,610,360,40,siyah;kasa,Bilgisayar kasası,220,460,450,siyah", true);
+more("Oturma ve mobilya", "kanepe,Kanepe,2100,850,900,kumas;koltuk,Tekli koltuk,850,850,900,kumas;sandalye,Sandalye,450,900,450,kayin;ofiskoltuk,Ofis koltuğu,600,1000,600,siyah", true);
 export const CYL = new Set("silindir yuvarlak saksi batarya torna cubuk sutun disk direk teker puf saat vazo abajur bitki".split(" "));
 export const ROD = new Set(["aski", "boru"]);
 

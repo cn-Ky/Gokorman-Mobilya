@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon as Icon } from "@fortawesome/react-fontawesome";
-import { faFilePdf, faBars, faSliders, faCamera, faDoorOpen, faFileCsv, faFloppyDisk, faTrash, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
+import { faFilePdf, faMoon, faSun, faTableCellsLarge, faBars, faSliders, faCamera, faDoorOpen, faFileCsv, faFloppyDisk, faTrash, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
 import { CATALOG, MATERIALS, Config } from "@/lib/catalog";
 import { build, report } from "@/lib/engine";
 import { supabase } from "@/lib/supabase";
@@ -10,6 +10,8 @@ import { downloadPdf } from "@/lib/pdf";
 import { KINDS, GROUPS, Kind, Extra, snap } from "@/lib/extras";
 import { Box, Options } from "@/components/ui";
 import "@/lib/templates";
+import "@/lib/rooms";
+import Gallery from "@/components/Gallery";
 import Inspector from "@/components/Inspector";
 import type { Picker } from "@/components/Scene";
 
@@ -20,8 +22,12 @@ const tl = (n: number) => n.toLocaleString("tr-TR", { style: "currency", currenc
 type Saved = { id: string; name: string; config: Config };
 
 export default function Page() {
-  const [room, setRoom] = useState("Mutfak");
-  const [k, setK] = useState<Config>(CATALOG.Mutfak[0]);
+  const [gallery, setGallery] = useState(false);
+  const [dark, setDark] = useState(false);
+  useEffect(() => { try { setDark(localStorage.getItem("tema") === "koyu"); } catch {} }, []);
+  useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
+  const theme = () => { setDark(!dark); try { localStorage.setItem("tema", dark ? "acik" : "koyu"); } catch {} };
+  const [k, setK] = useState<Config>({ ...CATALOG.Mutfak[0], name: "Yeni tasarım", type: "free", w: 3000, h: 2400, d: 600, extras: [] });
   const [open, setOpen] = useState(false);
   const [explode, setExplode] = useState(0);
   const [saved, setSaved] = useState<Saved[]>([]);
@@ -107,13 +113,7 @@ export default function Page() {
     <main className="min-h-screen lg:flex">
       <nav className={left ? "p-3 space-y-2 lg:w-60 lg:shrink-0 lg:h-screen lg:overflow-auto" : "hidden"}>
         <h1 className="text-2xl font-bold"><img src="/icon.svg" alt="" className="inline w-9 h-9 mr-2" />Gökorman</h1>
-        <Box title="Hazır şablonlar" open><select className="field" aria-label="Mekân" value={room} onChange={e => setRoom(e.target.value)}>
-          {Object.keys(CATALOG).map(n => <option key={n}>{n}</option>)}
-        </select>
-        <div className="grid gap-2">
-          {CATALOG[room].map(x => <button key={x.name} className={`btn text-left ${k.name === x.name ? "bg-kalem" : ""}`} onClick={() => { setK({ ...x, customer: k.customer, due: k.due }); setOpen(false); }}>{x.name}</button>)}
-        </div>
-        </Box>
+        <button className="btn w-full bg-kalem" onClick={() => setGallery(true)}><Icon icon={faTableCellsLarge} /> Şablon galerisi</button>
         <button className="btn w-full bg-cam text-white hover:bg-ceviz" onClick={blank}>Sıfırdan boş tasarım</button>
         <input className="field" placeholder="Parça ara" value={query} onChange={e => setQuery(e.target.value)} />
         <p className="text-xs">Parçayı sahneye sürükleyin ya da dokunun.</p>
@@ -140,11 +140,19 @@ export default function Page() {
       </nav>
 
       <section className="flex-1 min-w-0 flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
-        <div className="flex-1 min-h-0 touch-none" onDragOver={e => e.preventDefault()}
+        <div className="relative flex-1 min-h-0 touch-none" onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const n = e.dataTransfer.getData("kind") as Kind; if (KINDS[n]) add(n, picker.current?.(e.clientX, e.clientY)); }}>
-          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} view={view} depth={depth} wall={wall} sizes={sizes} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
+          {k.type === "free" && !k.extras?.length && <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
+            <div className="panel pointer-events-auto max-w-sm space-y-3 rounded-lg border border-ceviz/30 p-5 text-center">
+              <h2 className="text-xl font-bold">Tasarımınız boş</h2>
+              <p className="text-sm">Hazır bir oda ya da mobilya seçin, veya soldaki parçaları sahneye sürükleyin.</p>
+              <button className="btn active" onClick={() => setGallery(true)}>Şablon seç</button>
+            </div></div>}
+          <Scene dark={dark} panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} view={view} depth={depth} wall={wall} sizes={sizes} onClear={() => setSel(null)} onSelect={id => { remember(); setSel(id); }} onMove={drag} /></div>
         <div className="flex flex-wrap gap-2 items-center p-3">
           <button className="btn" aria-pressed={left} onClick={() => setLeft(!left)}><Icon icon={faBars} /> Sol menü</button>
+          <button className="btn" onClick={theme}><Icon icon={dark ? faSun : faMoon} /> {dark ? "Açık tema" : "Koyu tema"}</button>
+          <button className="btn" onClick={() => { if (k.extras?.length) remember(); setSel(null); set({ extras: [], type: "free", name: "Yeni tasarım" }); }}>Temizle</button>
           <button className="btn" aria-pressed={right} onClick={() => setRight(!right)}><Icon icon={faSliders} /> Sağ menü</button>
           <button className="btn" onClick={() => setOpen(!open)}><Icon icon={faDoorOpen} /> {open ? "Kapat" : "Aç"}</button>
           <select className="btn" aria-label="Görünüm" value={view} onChange={e => setView(e.target.value)}><option value="serbest">Serbest görünüm</option><option value="on">Önden görünüm</option><option value="ust">Üstten görünüm</option></select>
@@ -204,6 +212,7 @@ export default function Page() {
         </table>
         </Box>
       </aside>
+    {gallery && <Gallery close={() => setGallery(false)} pick={x => { hist.current = []; setK({ ...x, customer: k.customer, due: k.due }); setSel(null); setOpen(false); setExplode(0); setGallery(false); }} />}
     </main>
   );
 }

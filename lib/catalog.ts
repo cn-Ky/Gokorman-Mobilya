@@ -8,7 +8,7 @@ group("Düz renk MDFlam", false, "beyaz|Beyaz|#eeeeea|420;antrasit|Antrasit|#444
 group("Lake", false, "yesil|Adaçayı yeşili|#4f7263|1400;lacivert|Lacivert|#24344d|1400;bordo|Bordo|#6e2b31|1400;hardal|Hardal|#c59a2c|1400;pudra|Pudra|#d9b4ab|1400;petrol|Petrol mavisi|#1f5d68|1400;parlak|Parlak beyaz|#fafafa|1550");
 group("Ahşap kaplama", true, "mese|Meşe|#c29a6b|950;ceviz|Ceviz|#6b4630|1250;kayin|Kayın|#d3a57a|850;cam_agaci|Çam|#d9b77e|600;disbudak|Dişbudak|#cdb491|1000;kiraz|Kiraz|#9c5a3c|1150;venge|Venge|#3b2a22|1200;tik|Tik|#9a6b3f|1600");
 group("Tezgâh ve yüzey", false, "mermer|Mermer görünüm|#e4e2df|2200;granit|Siyah granit|#35363a|2600;kuvars|Kuvars gri|#a8a6a1|2400;beton|Beton görünüm|#8d8d89|900");
-group("Cam, metal ve diğer", false, "cam|Temperli cam|#a9d4dc|900;fume|Füme cam|#5b6266|1100;ayna|Ayna|#cfd8dc|750;metal|Krom|#aeb4ba|0;pirinc|Pirinç|#b59454|0;mat_siyah|Mat siyah metal|#2a2a2a|0;led|LED|#ffe9a8|0;kumas|Kumaş|#7d8792|700");
+group("Cam, metal ve diğer", false, "cam|Temperli cam|#a9d4dc|900;fume|Füme cam|#5b6266|1100;ayna|Ayna|#cfd8dc|750;metal|Krom|#aeb4ba|0;pirinc|Pirinç|#b59454|0;mat_siyah|Mat siyah metal|#2a2a2a|0;led|LED|#ffe9a8|0;inoks|İnoks|#c3c8cc|0;ekran|Siyah cam|#0d1114|0;seramik|Seramik|#f7f7f5|0;kumas|Kumaş|#7d8792|700");
 export const MATERIALS = M;
 
 const c = (name: string, w: number, h: number, d: number, o: Partial<Config> = {}): Config =>
