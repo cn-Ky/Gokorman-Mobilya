@@ -1,12 +1,14 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon as Icon } from "@fortawesome/react-fontawesome";
 import { faFilePdf, faDoorOpen, faFileCsv, faFloppyDisk, faTrash, faRightToBracket } from "@fortawesome/free-solid-svg-icons";
 import { CATALOG, MATERIALS, Config } from "@/lib/catalog";
 import { build, report } from "@/lib/engine";
 import { supabase } from "@/lib/supabase";
 import { downloadPdf } from "@/lib/pdf";
+import { KINDS, Kind, Extra } from "@/lib/extras";
+import type { Picker } from "@/components/Scene";
 
 const Scene = dynamic(() => import("@/components/Scene"), { ssr: false });
 const LIMITS = { w: [300, 4000], h: [300, 2800], d: [250, 1400], t: [16, 36], cols: [1, 8], shelves: [0, 8], drawers: [0, 5], lift: [0, 2000] } as const;
@@ -27,6 +29,18 @@ export default function Page() {
   const panels = useMemo(() => build(k), [k]);
   const r = useMemo(() => report(k, panels), [k, panels]);
   const set = (p: Partial<Config>) => setK(v => ({ ...v, ...p }));
+
+  const picker = useRef<Picker | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const chosen = k.extras?.find(x => x.id === sel);
+  const edit = (id: string, p: Partial<Extra>) => setK(v => ({ ...v, extras: v.extras?.map(x => x.id === id ? { ...x, ...p } : x) }));
+  function put(extra: Extra) { setK(v => ({ ...v, extras: [...(v.extras ?? []), extra] })); setSel(extra.id); setExplode(0); setOpen(false); }
+  function add(kind: Kind, at?: { x: number; y: number }) {
+    const [, w, h, d, mat] = KINDS[kind];
+    const front = ["kapak", "camkapak", "cekmece", "ayna", "led"].includes(kind);
+    put({ id: crypto.randomUUID(), kind, w, h, d, mat, x: Math.round(at?.x ?? 0), y: Math.round(at ? at.y - k.lift : k.h / 2), z: front ? k.d / 2 + 10 : 0 });
+  }
+  const blank = () => { setSel(null); setK({ ...CATALOG.Mutfak[0], name: "Özel tasarım", type: "free", w: 1600, h: 2000, d: 600, lift: 0, extras: [], customer: k.customer, due: k.due }); };
 
   async function load() {
     const { data, error } = await supabase!.from("projects").select("id,name,config").order("created_at", { ascending: false });
@@ -74,6 +88,12 @@ export default function Page() {
         <div className="grid gap-2">
           {CATALOG[room].map(x => <button key={x.name} className={`btn text-left ${k.name === x.name ? "bg-kalem" : ""}`} onClick={() => { setK({ ...x, customer: k.customer, due: k.due }); setOpen(false); }}>{x.name}</button>)}
         </div>
+        <button className="btn w-full bg-cam text-white hover:bg-ceviz" onClick={blank}>Sıfırdan boş tasarım</button>
+        <h2 className="font-bold">Parçalar</h2>
+        <p className="text-xs">Sahneye sürükleyin ya da dokunun. Eklediğiniz parçayı sahnede tutup taşıyın.</p>
+        <div className="grid grid-cols-2 gap-1">
+          {(Object.keys(KINDS) as Kind[]).map(n => <button key={n} draggable className="btn cursor-grab" onDragStart={e => e.dataTransfer.setData("kind", n)} onClick={() => add(n)}>{KINDS[n][0]}</button>)}
+        </div>
         {supabase ? (user ? <>
           <p className="text-sm break-all">{user}</p>
           <button className="btn w-full" onClick={save}><Icon icon={faFloppyDisk} /> Tasarımı kaydet</button>
@@ -90,7 +110,9 @@ export default function Page() {
       </nav>
 
       <section className="flex flex-col h-[70vh] lg:h-screen border-x border-ceviz/20">
-        <div className="flex-1 min-h-0"><Scene panels={panels} k={k} open={open} explode={explode} /></div>
+        <div className="flex-1 min-h-0 touch-none" onDragOver={e => e.preventDefault()}
+          onDrop={e => { e.preventDefault(); const n = e.dataTransfer.getData("kind") as Kind; if (KINDS[n]) add(n, picker.current?.(e.clientX, e.clientY)); }}>
+          <Scene panels={panels} k={k} open={open} explode={explode} picker={picker} selected={sel} onSelect={setSel} onMove={(id, x, y) => edit(id, { x, y })} /></div>
         <div className="flex gap-4 items-center p-3">
           <button className="btn" onClick={() => setOpen(!open)}><Icon icon={faDoorOpen} /> {open ? "Kapat" : "Aç"}</button>
           <label className="flex-1 text-sm">Parçalara ayır
@@ -102,7 +124,23 @@ export default function Page() {
         <h2 className="text-lg font-bold">{k.name}</h2>
         <label className="block text-sm">Müşteri<input className="field" value={k.customer ?? ""} onChange={e => set({ customer: e.target.value })} /></label>
         <label className="block text-sm">Teslim tarihi<input className="field" type="date" value={k.due ?? ""} onChange={e => set({ due: e.target.value })} /></label>
-        {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).filter(f => k.type === "cabinet" || ["w", "h", "d", "t"].includes(f)).map(f =>
+        {chosen && <fieldset className="border-2 border-kalem rounded p-2 space-y-2 text-sm">
+          <legend className="font-bold">Seçili: {KINDS[chosen.kind][0]}</legend>
+          <div className="grid grid-cols-3 gap-1">
+            {([["w", "En"], ["h", "Boy"], ["d", "Derinlik"], ["x", "Sağ/sol"], ["y", "Yükseklik"], ["z", "Ön/arka"]] as const).map(([f, label]) =>
+              <label key={f}>{label}<input className="field" type="number" step={10} value={chosen[f]} onChange={e => edit(chosen.id, { [f]: "whd".includes(f) ? Math.max(4, +e.target.value) : +e.target.value })} /></label>)}
+          </div>
+          <select className="field" aria-label="Parça malzemesi" value={chosen.mat} onChange={e => edit(chosen.id, { mat: e.target.value })}>
+            {Object.entries(MATERIALS).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
+          </select>
+          <button className="btn" onClick={() => put({ ...chosen, id: crypto.randomUUID(), x: chosen.x + 50, y: chosen.y + 50 })}>Kopyala</button>{" "}
+          <button className="btn" onClick={() => { set({ extras: k.extras?.filter(x => x.id !== chosen.id) }); setSel(null); }}>Sil</button>
+        </fieldset>}
+        <label className="block text-sm">Kulp<select className="field" value={k.handle ?? "bar"} onChange={e => set({ handle: e.target.value as Config["handle"] })}>
+          <option value="bar">Çubuk kulp</option><option value="dugme">Düğme kulp</option><option value="profil">Boy profil kulp</option><option value="yok">Kulpsuz</option></select></label>
+        <label className="block text-sm">Kapak modeli<select className="field" value={k.style ?? "duz"} onChange={e => set({ style: e.target.value as Config["style"] })}>
+          <option value="duz">Düz</option><option value="cerceve">Geniş çerçeveli cam</option><option value="cam">İnce çerçeveli cam</option></select></label>
+        {(Object.keys(LIMITS) as (keyof typeof LIMITS)[]).filter(f => k.type === "cabinet" || ["w", "h", "d", ...(k.type === "table" ? ["t"] : [])].includes(f)).map(f =>
           <label key={f} className="block text-sm">{LABELS[f]}: <b>{k[f]}</b>
             <input className="w-full accent-cam" type="range" min={LIMITS[f][0]} max={LIMITS[f][1]} step={LIMITS[f][1] > 40 ? 10 : 1} value={k[f]} onChange={e => set({ [f]: +e.target.value })} /></label>)}
         {k.type === "cabinet" && <label className="flex gap-2 text-sm"><input type="checkbox" checked={k.doors} onChange={e => set({ doors: e.target.checked })} />Kapaklı</label>}

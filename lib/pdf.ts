@@ -41,7 +41,8 @@ export async function downloadPdf(k: Config, panels: Panel[], shot: string, show
   for (const p of [...panels].filter(p => p.mat !== "back").sort((a, b) => a.pos[2] - b.pos[2])) {
     const pw = p.size[0] * sc, ph = p.size[1] * sc, px = ox + (p.pos[0] + k.w / 2) * sc - pw / 2, py = oy + (k.h + k.lift - p.pos[1]) * sc - ph / 2;
     c.strokeStyle = "#2b211b"; c.lineWidth = 2; c.strokeRect(px, py, pw, ph);
-    text(c, "P" + (r.rows.findIndex(x => x.ids.includes(panels.indexOf(p))) + 1), px + pw / 2 - 10, py + ph / 2 + 6, 17);
+    const no = r.rows.findIndex(x => x.ids.includes(panels.indexOf(p))) + 1;
+    if (no) text(c, "P" + no, px + pw / 2 - 10, py + ph / 2 + 6, 17);
   }
   dims(c, ox, oy, k.w * sc, k.h * sc, "Ön görünüş: " + cm(k.w), cm(k.h));
   const ty = 1020, ts = Math.min(900 / k.w, 500 / k.d);
@@ -63,7 +64,8 @@ export async function downloadPdf(k: Config, panels: Panel[], shot: string, show
   hardware(k, panels).forEach(([n, q]) => row(`${n}: ${q}`));
   y += 20;
   const at = (name: string, f: (p: Panel) => number) => [...new Set(panels.filter(p => p.name === name).map(p => cm(Math.round(f(p)))))].join(", ");
-  const steps = k.type === "table" ? [
+  const added = (k.extras ?? []).map(x => `Ek parça ${x.kind}: merkezi orta eksenden ${cm(x.x)} (sağ +), zeminden ${cm(x.y + k.lift)}, derinlikte ${cm(x.z)} (ön +). Ölçü ${cm(x.w)} × ${cm(x.h)} × ${cm(x.d)}.`);
+  const steps = k.type === "free" ? added : k.type === "table" ? [
     `Ayakları tablanın alt yüzüne, dış kenardan ayak ekseni ${cm(80)} içeride olacak şekilde işaretleyin.`,
     "Kuşağı iki ayağın arasına üstten hizalayıp her uçtan 2 konfirmatla bağlayın.",
     "Ayakları tablaya metal L bağlantıyla alttan vidalayın (tablayı delip geçmeyin)."] : [
@@ -76,7 +78,7 @@ export async function downloadPdf(k: Config, panels: Panel[], shot: string, show
     k.drawers ? `Ray eksenleri (dolap altından): ${at("Çekmece ön", p => p.pos[1] - k.lift)}. Kutuyu kurup rayı takın, ön paneli en son hizalayın.` : "",
     k.doors ? "Menteşe: 35 mm yuva merkezi kapak kenarından 2,25 cm; uçtaki menteşeler üst ve alttan 10 cm, diğerleri eşit aralıklı." : "",
     k.lift ? "Dolabı askı aparatı ve duvar tipine uygun dübelle duvara sabitleyin." : k.h > 1200 ? "Devrilmeye karşı dolabı duvara sabitleyin." : ""];
-  steps.filter(Boolean).forEach((s, i) => {
+  (k.type === "free" ? steps : [...steps, ...added]).filter(Boolean).forEach((s, i) => {
     let l = `${i + 1}.`;
     for (const word of s.split(" ")) { c.font = "21px Arial"; if (c.measureText(l + " " + word).width > W - 2 * M) { row(l); l = "   "; } l += " " + word; }
     row(l); y += 10;

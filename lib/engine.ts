@@ -1,13 +1,58 @@
 import { Config, MATERIALS } from "./catalog";
+import { KINDS } from "./extras";
 
 export type Panel = { name: string; size: [number, number, number]; pos: [number, number, number];
-  mat: "body" | "front" | "back"; move?: "drawer" | "left" | "right"; group?: string };
+  mat: string; extra?: string; move?: "drawer" | "left" | "right"; group?: string };
 
 /** Ölçüler mm; orijin zeminin ortası. */
 export function build(k: Config): Panel[] {
+  const list = [...carcass(k)];
+  for (const x of k.extras ?? []) {
+    const id = `e:${x.id}`, label = KINDS[x.kind][0], y = x.y + k.lift;
+    const p = (name: string, size: Panel["size"], pos: Panel["pos"], mat = x.mat, move?: Panel["move"]) =>
+      list.push({ name, size, pos, mat, move, group: id, extra: x.id });
+    if (x.kind === "cekmece") {
+      p("Çekmece ön", [x.w, x.h, 18], [x.x, y, x.z], x.mat, "drawer");
+      for (const s of [-1, 1]) p("Çekmece yan", [15, x.h - 46, x.d], [x.x + s * (x.w / 2 - 25), y, x.z - x.d / 2 - 9]);
+      p("Çekmece arka", [x.w - 65, x.h - 46, 15], [x.x, y, x.z - x.d]);
+      p("Çekmece dip", [x.w - 65, 8, x.d], [x.x, y - x.h / 2 + 27, x.z - x.d / 2 - 9]);
+    } else if (x.kind === "kapak" || x.kind === "camkapak") p("Kapak", [x.w, x.h, x.d], [x.x, y, x.z], x.mat, "left");
+    else p(label, [x.w, x.h, x.d], [x.x, y, x.z]);
+  }
+  return dress(k, list);
+}
+
+/** Kapaklara cam/çerçeve ve ön yüzlere kulp ekler. */
+function dress(k: Config, list: Panel[]) {
+  const out: Panel[] = [];
+  for (const p of list) {
+    const door = p.name === "Kapak", drawer = p.name === "Çekmece ön";
+    if (!door && !drawer) { out.push(p); continue; }
+    const [w, h, t] = p.size, [x, y, z] = p.pos;
+    const added = k.extras?.find(e => e.id === p.extra);
+    const style = added?.kind === "camkapak" ? "cerceve" : k.style ?? "duz";
+    if (door && style !== "duz" && w > 160 && h > 160) {
+      const f = style === "cam" ? 25 : 65, part = (name: string, size: Panel["size"], pos: Panel["pos"], mat = p.mat) => out.push({ ...p, name, size, pos, mat });
+      for (const s of [1, -1]) part("Çerçeve yatay", [w, f, t], [x, y + s * (h - f) / 2, z]);
+      for (const s of [1, -1]) part("Çerçeve dikey", [f, h - 2 * f, t], [x + s * (w - f) / 2, y, z]);
+      part("Kapak", [w - 2 * f, h - 2 * f, 4], [x, y, z], "cam");
+    } else out.push(p);
+    const type = k.handle ?? "bar";
+    if (type === "yok") continue;
+    const hx = door ? x + (p.move === "right" ? -1 : 1) * (w / 2 - 35) : x;
+    const hy = door ? (y > 1400 ? y - h / 2 + 120 : y + Math.max(0, h / 2 - 120)) : y;
+    const size: Panel["size"] = type === "dugme" ? [32, 32, 30] : type === "profil" ? [w - 10, 18, 20] : door ? [12, Math.min(160, h - 40), 25] : [Math.min(160, w - 40), 12, 25];
+    out.push({ ...p, name: type === "dugme" ? "Düğme kulp" : "Kulp", size, mat: "metal",
+      pos: [type === "profil" ? x : hx, type === "profil" ? y + h / 2 - 12 : hy, z + t / 2 + size[2] / 2] });
+  }
+  return out;
+}
+
+function carcass(k: Config): Panel[] {
   const { w, h, d, t, lift } = k; const out: Panel[] = [];
   const add = (name: string, size: Panel["size"], pos: Panel["pos"], mat: Panel["mat"] = "body", extra: Partial<Panel> = {}) =>
     out.push({ name, size, pos: [pos[0], pos[1] + lift, pos[2]], mat, ...extra });
+  if (k.type === "free") return out;
   if (k.type === "table") {
     add("Tabla", [w, t, d], [0, h - t / 2, 0]);
     for (const s of [-1, 1]) add("Yan ayak", [t, h - t, d - 100], [s * (w / 2 - 80), (h - t) / 2, 0]);
@@ -42,8 +87,8 @@ export function build(k: Config): Panel[] {
 
 /** [bantlanacak uzun kenar, kısa kenar] sayısı */
 export function bands(p: Panel): [number, number] {
-  if (p.mat === "back") return [0, 0];
-  if (p.mat === "front" || ["Tabla", "Yan ayak", "Kuşak"].includes(p.name)) return [2, 2];
+  if (["back", "cam", "ayna", "metal", "led"].includes(p.mat)) return [0, 0];
+  if (p.extra || p.mat === "front" || ["Tabla", "Yan ayak", "Kuşak"].includes(p.name)) return [2, 2];
   const [, w, l] = [...p.size].sort((a, b) => a - b);
   if (p.name.startsWith("Çekmece")) return [1, 0];
   const front = p.name === "Yan panel" || p.name === "Dikme" ? p.size[1] : p.size[0];
@@ -51,12 +96,13 @@ export function bands(p: Panel): [number, number] {
 }
 
 export function hardware(k: Config, panels: Panel[]): [string, string][] {
-  if (k.type === "table") return [["Konfirmat 7×50", "4 adet"], ["Metal L bağlantı ve vida", "8 adet"]];
+  const handles = panels.filter(p => p.name.endsWith("ulp")).length;
+  if (k.type === "table" && !k.extras?.length) return [["Konfirmat 7×50", "4 adet"], ["Metal L bağlantı ve vida", "8 adet"]];
   const n = (s: string) => panels.filter(p => p.name === s).length;
   const hinges = panels.filter(p => p.name === "Kapak").reduce((a, p) => a + (p.size[1] <= 900 ? 2 : p.size[1] <= 1600 ? 3 : 4), 0);
   return [["Konfirmat 7×50", `${12 + n("Dikme") * 6 + n("Sabit raf") * 4 + n("Çekmece ön") * 8} adet`],
     ["Raf pimi", `${n("Raf") * 4} adet`], ["Menteşe", `${hinges} adet`], ["Çekmece rayı", `${n("Çekmece ön")} takım`],
-    ["Kulp", `${n("Kapak") + n("Çekmece ön")} adet`]];
+    ["Kulp", `${handles} adet`], ["Askı borusu", `${n("Askı borusu")} adet`], ["Ayak", `${n("Ayak")} adet`], ["LED şerit", `${n("LED şerit")} adet`]];
 }
 
 export function report(k: Config, panels: Panel[]) {
@@ -64,8 +110,9 @@ export function report(k: Config, panels: Panel[]) {
   let material = 0, area = 0, edge = 0;
   for (const [index, p] of panels.entries()) {
     const [long, short] = bands(p);
+    if (p.mat === "metal" || p.mat === "led") continue;
     const [t, w, l] = [...p.size].sort((a, b) => a - b).map(Math.round);
-    const key = p.mat === "front" ? k.front : k.body;
+    const key = p.mat === "front" ? k.front : p.mat === "body" || p.mat === "back" ? k.body : p.mat;
     const mat = p.mat === "back" ? "Arkalık levha" : MATERIALS[key].label;
     const a = (l * w) / 1e6; area += a;
     material += a * (p.mat === "back" ? 180 : MATERIALS[key].price);
@@ -74,7 +121,7 @@ export function report(k: Config, panels: Panel[]) {
     const r = rows.get(id) ?? { name: p.name, l, w, t, mat, long, short, qty: 0, ids: [] as number[] }; r.qty++; r.ids.push(index); rows.set(id, r);
   }
   const doors = panels.filter(p => p.name === "Kapak").length, drawers = panels.filter(p => p.name === "Çekmece ön").length;
-  const cost = { Levha: material * 1.15, "Kenar bandı": edge * 18, Hırdavat: doors * 160 + drawers * 320 + 150, İşçilik: area * 350 };
+  const cost = { Levha: material * 1.15, "Kenar bandı": edge * 18, Hırdavat: doors * 160 + drawers * 320 + panels.filter(p => p.name.endsWith("ulp")).length * 60 + panels.filter(p => p.name === "LED şerit").length * 250 + 150, İşçilik: area * 350 };
   const total = Object.values(cost).reduce((a, b) => a + b, 0) * 1.25; // %25 kâr
   return { rows: [...rows.values()], area, edge, cost, total, sheets: Math.ceil((area * 1.15) / (2.8 * 2.1)) };
 }

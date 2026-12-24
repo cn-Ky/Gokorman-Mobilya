@@ -1,4 +1,4 @@
-export type Config = { name: string; type: "cabinet" | "table"; w: number; h: number; d: number; t: number;
+export type Config = { name: string; type: "cabinet" | "table" | "free"; handle?: "yok" | "bar" | "dugme" | "profil"; style?: "duz" | "cam" | "cerceve"; extras?: import("./extras").Extra[]; w: number; h: number; d: number; t: number;
   cols: number; shelves: number; drawers: number; doors: boolean; lift: number; body: string; front: string; customer?: string; due?: string };
 
 export const MATERIALS: Record<string, { label: string; color: string; price: number }> = {
@@ -7,6 +7,10 @@ export const MATERIALS: Record<string, { label: string; color: string; price: nu
   mese: { label: "Meşe kaplama", color: "#c29a6b", price: 950 },
   ceviz: { label: "Ceviz kaplama", color: "#6b4630", price: 1250 },
   yesil: { label: "Lake yeşil", color: "#4f7263", price: 1400 },
+  cam: { label: "Temperli cam 4 mm", color: "#a9d4dc", price: 900 },
+  ayna: { label: "Ayna", color: "#cfd8dc", price: 750 },
+  metal: { label: "Metal", color: "#9aa0a6", price: 0 },
+  led: { label: "LED", color: "#ffe9a8", price: 0 },
 }; // price: TL/m², örnek değerler; kendi tedarikçi fiyatlarınızı girin
 
 const c = (name: string, w: number, h: number, d: number, o: Partial<Config> = {}): Config =>
